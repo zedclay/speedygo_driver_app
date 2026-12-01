@@ -41,6 +41,8 @@ class DriverCurrentDelivery {
     this.dropoffEntrance,
     this.dropoffLandmark,
     this.dropoffInstructions,
+    /// CU036: when true, Driver must supply deliveryCode to complete delivery.
+    this.deliveryProofRequired = false,
   });
 
   final String assignmentId;
@@ -65,6 +67,10 @@ class DriverCurrentDelivery {
   final String? dropoffEntrance;
   final String? dropoffLandmark;
   final String? dropoffInstructions;
+
+  /// CU036: server signals a pending delivery proof is required.
+  /// True → Driver must enter the 4-digit code from the Customer before completing.
+  final bool deliveryProofRequired;
 
   List<({String label, String value})> visibleDropoffDetails({
     required String buildingLabel,
@@ -149,6 +155,7 @@ class DriverCurrentDelivery {
       dropoffEntrance: _optionalJsonText(json['dropoffEntrance']),
       dropoffLandmark: _optionalJsonText(json['dropoffLandmark']),
       dropoffInstructions: _optionalJsonText(json['dropoffInstructions']),
+      deliveryProofRequired: json['deliveryProofRequired'] == true,
     );
   }
 }
@@ -176,6 +183,39 @@ class ConfirmPickupRequest {
     final map = <String, dynamic>{};
     if (pickupCode != null && pickupCode!.isNotEmpty) {
       map['pickupCode'] = pickupCode;
+    }
+    if (assignmentId != null && assignmentId!.isNotEmpty) {
+      map['assignmentId'] = assignmentId;
+    }
+    if (assignmentVersion != null) {
+      map['assignmentVersion'] = assignmentVersion;
+    }
+    return map;
+  }
+}
+
+/// CU036 — Optional body for complete-delivery.
+/// Required when server indicates deliveryProofRequired == true.
+class CompleteDeliveryRequest {
+  const CompleteDeliveryRequest({
+    this.deliveryCode,
+    this.assignmentId,
+    this.assignmentVersion,
+  });
+
+  final String? deliveryCode;
+  final String? assignmentId;
+  final int? assignmentVersion;
+
+  bool get isEmpty =>
+      (deliveryCode == null || deliveryCode!.isEmpty) &&
+      assignmentId == null &&
+      assignmentVersion == null;
+
+  Map<String, dynamic> toJson() {
+    final map = <String, dynamic>{};
+    if (deliveryCode != null && deliveryCode!.isNotEmpty) {
+      map['deliveryCode'] = deliveryCode;
     }
     if (assignmentId != null && assignmentId!.isNotEmpty) {
       map['assignmentId'] = assignmentId;

@@ -22,6 +22,7 @@ class CurrentDeliveryState {
     this.errorMessage,
     this.errorCode,
     this.pickupCode = '',
+    this.deliveryCode = '',
     this.busyAction,
     this.successMessage,
     this.codAmountInput = '',
@@ -34,6 +35,10 @@ class CurrentDeliveryState {
   final String? errorMessage;
   final String? errorCode;
   final String pickupCode;
+
+  /// CU036: 4-digit delivery-proof code entered by Driver (from Customer).
+  final String deliveryCode;
+
   final String? busyAction;
   final String? successMessage;
   final String codAmountInput;
@@ -57,6 +62,16 @@ class CurrentDeliveryState {
     return pickupCode.length == 4 && RegExp(r'^\d{4}$').hasMatch(pickupCode);
   }
 
+  /// CU036: whether the Driver can tap "Complete Delivery".
+  /// When [deliveryProofRequired] is true, a valid 4-digit code is required.
+  bool get canCompleteDelivery {
+    if (submitting) return false;
+    final d = delivery;
+    if (d == null || !d.canCompleteDelivery) return false;
+    if (!d.deliveryProofRequired) return true;
+    return deliveryCode.length == 4 && RegExp(r'^\d{4}$').hasMatch(deliveryCode);
+  }
+
   bool get canCollectCod {
     if (codBusy || codCollected || submitting) return false;
     final d = delivery;
@@ -73,6 +88,8 @@ class CurrentDeliveryState {
     String? errorCode,
     bool clearError = false,
     String? pickupCode,
+    String? deliveryCode,
+    bool clearDeliveryCode = false,
     String? busyAction,
     bool clearBusy = false,
     String? successMessage,
@@ -87,6 +104,7 @@ class CurrentDeliveryState {
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       errorCode: clearError ? null : (errorCode ?? this.errorCode),
       pickupCode: pickupCode ?? this.pickupCode,
+      deliveryCode: clearDeliveryCode ? '' : (deliveryCode ?? this.deliveryCode),
       busyAction: clearBusy ? null : (busyAction ?? this.busyAction),
       successMessage: clearSuccess
           ? null
@@ -198,6 +216,90 @@ class CurrentDeliveryController extends Notifier<CurrentDeliveryState> {
     state = state.copyWith(pickupCode: '');
   }
 
+  // CU036 ———————————————————————————————————————————————
+  void updateDeliveryCode(String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    final clipped = digits.length > 4 ? digits.substring(0, 4) : digits;
+    state = state.copyWith(
+      deliveryCode: clipped,
+      clearError: true,
+      clearSuccess: true,
+    );
+  }
+
+  Future<void> completeDelivery() async {
+    final delivery = state.delivery;
+    if (delivery == null || state.submitting) return;
+    if (!delivery.allowedActions.contains(DeliveryActions.completeDelivery)) {
+      return;
+    }
+
+    state = state.copyWith(
+      busyAction: DeliveryActions.completeDelivery,
+      clearError: true,
+      clearSuccess: true,
+    );
+
+    try {
+      if (DeliveryActions.locationGated
+          .contains(DeliveryActions.completeDelivery)) {
+        await _publishFreshLocation();
+      }
+      final CompleteDeliveryRequest? body;
+      final code = state.deliveryCode;
+      if (code.length == 4) {
+        body = CompleteDeliveryRequest(
+          deliveryCode: code,
+          assignmentId: delivery.assignmentId,
+          assignmentVersion: delivery.assignmentVersion,
+        );
+      } else {
+        body = null; // legacy: no proof needed
+      }
+      final updated = await _api.completeDelivery(body);
+      state = state.copyWith(
+        clearBusy: true,
+        delivery: updated,
+        loadStatus: DeliveryLoadStatus.ready,
+        successMessage: updated.isDelivered ? AppStrings.deliveredSuccess : null,
+        clearError: true,
+        clearDeliveryCode: true,
+        codAmountInput: '',
+        codCollected: false,
+      );
+    } on DeviceLocationException catch (error) {
+      state = state.copyWith(
+        clearBusy: true,
+        errorMessage: AppStrings.locationErrorFor(error.failure.name),
+        errorCode: error.failure.name,
+      );
+    } on AppException catch (error) {
+      final code = error.code;
+      // Server says proof is required but we didn't send one → refresh delivery
+      // so the UI can show the proof-code input.
+      final needsProof = code == 'DELIVERY_PROOF_REQUIRED';
+      final clearCode =
+          code == 'DELIVERY_PROOF_CODE_INVALID' ||
+          code == 'DELIVERY_PROOF_EXPIRED' ||
+          code == 'DELIVERY_PROOF_ASSIGNMENT_CONFLICT';
+      state = state.copyWith(
+        clearBusy: true,
+        errorMessage: AppStrings.errorForCode(code),
+        errorCode: code,
+        clearDeliveryCode: clearCode,
+      );
+      if (needsProof) {
+        // Reload so delivery.deliveryProofRequired flips to true.
+        await load();
+        state = state.copyWith(
+          errorMessage: AppStrings.errorForCode(code),
+          errorCode: code,
+        );
+      }
+    }
+  }
+  // end CU036 ——————————————————————————————————————————
+
   void updateCodAmount(String value) {
     state = state.copyWith(
       codAmountInput: sanitizeDzdInput(value),
@@ -217,6 +319,12 @@ class CurrentDeliveryController extends Notifier<CurrentDeliveryState> {
 
     if (action == DeliveryActions.confirmPickup) {
       await confirmPickup();
+      return;
+    }
+
+    // CU036: route complete-delivery through dedicated method (may carry proof code).
+    if (action == DeliveryActions.completeDelivery) {
+      await completeDelivery();
       return;
     }
 

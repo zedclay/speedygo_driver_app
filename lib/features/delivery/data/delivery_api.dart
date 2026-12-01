@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:speedygo_driver_app/core/constants/app_constants.dart';
-import 'package:speedygo_driver_app/core/money/dzd_amount.dart';
 import 'package:speedygo_driver_app/core/network/api_error_parser.dart';
 import 'package:speedygo_driver_app/features/delivery/data/delivery_models.dart';
 
@@ -8,6 +7,8 @@ abstract class DeliveryClient {
   Future<DriverCurrentDelivery?> getCurrent();
   Future<DriverCurrentDelivery> confirmPickup(ConfirmPickupRequest body);
   Future<DriverCurrentDelivery> postAction(String path);
+  /// CU036: complete delivery with optional delivery-proof code.
+  Future<DriverCurrentDelivery> completeDelivery(CompleteDeliveryRequest? body);
   Future<void> collectCod(int collectedAmountMinor);
 }
 
@@ -58,12 +59,29 @@ class DeliveryApi implements DeliveryClient {
   }
 
   @override
+  Future<DriverCurrentDelivery> completeDelivery(
+    CompleteDeliveryRequest? body,
+  ) async {
+    try {
+      final data = (body != null && !body.isEmpty) ? body.toJson() : null;
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiEndpoints.driverCompleteDeliveryPath,
+        data: data,
+      );
+      return _parseView(response.data);
+    } catch (error) {
+      throw mapDioError(error);
+    }
+  }
+
+  @override
   Future<void> collectCod(int collectedAmountMinor) async {
     try {
       await _dio.post<Map<String, dynamic>>(
         ApiEndpoints.driverCollectCodPath,
+        // COD_FOUNDATION: body financial input is collectedAmountMinor only.
         data: {
-          'collectedAmount': formatCentimesAsDzdV2(collectedAmountMinor),
+          'collectedAmountMinor': collectedAmountMinor,
         },
       );
     } catch (error) {
@@ -87,6 +105,7 @@ class FakeDeliveryClient implements DeliveryClient {
     this.current,
     this.confirmHandler,
     this.actionHandler,
+    this.completeDeliveryHandler,
     this.collectCodHandler,
     this.getCurrentError,
   });
@@ -95,6 +114,8 @@ class FakeDeliveryClient implements DeliveryClient {
   Future<DriverCurrentDelivery> Function(ConfirmPickupRequest body)?
   confirmHandler;
   Future<DriverCurrentDelivery> Function(String path)? actionHandler;
+  Future<DriverCurrentDelivery> Function(CompleteDeliveryRequest? body)?
+  completeDeliveryHandler;
   Future<void> Function(int amountMinor)? collectCodHandler;
 
   /// When set, [getCurrent] throws this instead of returning [current].
@@ -103,9 +124,11 @@ class FakeDeliveryClient implements DeliveryClient {
   int getCurrentCount = 0;
   int confirmCount = 0;
   int actionCount = 0;
+  int completeDeliveryCount = 0;
   int collectCodCount = 0;
   ConfirmPickupRequest? lastConfirmBody;
   String? lastActionPath;
+  CompleteDeliveryRequest? lastCompleteDeliveryBody;
   int? lastCollectedAmountMinor;
 
   @override
@@ -137,6 +160,18 @@ class FakeDeliveryClient implements DeliveryClient {
       return actionHandler!(path);
     }
     throw StateError('actionHandler not set');
+  }
+
+  @override
+  Future<DriverCurrentDelivery> completeDelivery(
+    CompleteDeliveryRequest? body,
+  ) async {
+    completeDeliveryCount += 1;
+    lastCompleteDeliveryBody = body;
+    if (completeDeliveryHandler != null) {
+      return completeDeliveryHandler!(body);
+    }
+    throw StateError('completeDeliveryHandler not set');
   }
 
   @override

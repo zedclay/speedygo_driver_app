@@ -163,10 +163,12 @@ void main() {
 
     test('complete-delivery success shows DELIVERED view', () async {
       delivery.current = _delivery('ARRIVED_CUSTOMER', ['complete-delivery']);
-      delivery.actionHandler = (_) async => _delivery('DELIVERED', const []);
+      delivery.completeDeliveryHandler = (_) async =>
+          _delivery('DELIVERED', const []);
       await controller().load();
       await controller().performAction(DeliveryActions.completeDelivery);
-      expect(delivery.lastActionPath, ApiEndpoints.driverCompleteDeliveryPath);
+      expect(delivery.completeDeliveryCount, 1);
+      expect(delivery.actionCount, 0);
       expect(state().delivery?.isDelivered, isTrue);
       expect(state().successMessage, AppStrings.deliveredSuccess);
       // A follow-up load (server returns null) keeps the DELIVERED view…
@@ -180,7 +182,7 @@ void main() {
 
     test('COD completion not ready is surfaced as a COD hint', () async {
       delivery.current = _delivery('ARRIVED_CUSTOMER', ['complete-delivery']);
-      delivery.actionHandler = (_) async => throw ApiException(
+      delivery.completeDeliveryHandler = (_) async => throw ApiException(
         AppStrings.errorForCode('DRIVER_DELIVERY_COD_COMPLETION_NOT_READY'),
         code: 'DRIVER_DELIVERY_COD_COMPLETION_NOT_READY',
       );
@@ -293,7 +295,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('cod_card')), findsOneWidget);
       expect(
-        find.byKey(const Key('delivery_action_complete-delivery')),
+        find.byKey(const Key('complete_delivery_button')),
         findsOneWidget,
       );
       final collect = tester.widget<OutlinedButton>(
@@ -310,9 +312,7 @@ void main() {
           .getTopLeft(find.byKey(const Key('cod_collect_button')))
           .dy;
       final stickyTop = tester
-          .getTopLeft(
-            find.byKey(const Key('delivery_action_complete-delivery')),
-          )
+          .getTopLeft(find.byKey(const Key('complete_delivery_button')))
           .dy;
       expect(collectTop, lessThan(stickyTop));
       await tester.tap(find.byKey(const Key('cod_collect_button')));
@@ -320,9 +320,9 @@ void main() {
       expect(delivery.lastCollectedAmountMinor, 1200);
       expect(find.text(AppStrings.codCollectedSuccess), findsOneWidget);
 
-      await tester.tap(
-        find.byKey(const Key('delivery_action_complete-delivery')),
-      );
+      delivery.completeDeliveryHandler = (_) async =>
+          _delivery('DELIVERED', const []);
+      await tester.tap(find.byKey(const Key('complete_delivery_button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('delivered_banner')), findsOneWidget);
       expect(find.byKey(const Key('delivery_done_back')), findsOneWidget);

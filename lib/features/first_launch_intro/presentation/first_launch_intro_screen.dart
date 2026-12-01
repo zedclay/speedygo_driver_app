@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lottie/lottie.dart';
 import 'package:speedygo_driver_app/app/router/driver_bootstrap_controller.dart';
 import 'package:speedygo_driver_app/core/constants/app_strings.dart';
 import 'package:speedygo_driver_app/core/constants/driver_assets.dart';
@@ -9,42 +11,82 @@ import 'package:speedygo_driver_app/core/locale/locale_controller.dart';
 import 'package:speedygo_driver_app/features/first_launch_intro/application/first_launch_intro_controller.dart';
 
 class FirstLaunchIntroScreen extends ConsumerStatefulWidget {
-  const FirstLaunchIntroScreen({super.key});
+  const FirstLaunchIntroScreen({super.key, this.initialPage = 0});
+
+  final int initialPage;
 
   @override
   ConsumerState<FirstLaunchIntroScreen> createState() =>
       _FirstLaunchIntroScreenState();
 }
 
-class _FirstLaunchIntroScreenState
-    extends ConsumerState<FirstLaunchIntroScreen> {
+class _FirstLaunchIntroScreenState extends ConsumerState<FirstLaunchIntroScreen>
+    with TickerProviderStateMixin {
   static const _pageCount = 3;
+  static const _paper = Color(0xFFFCFDF9);
+  static const _ink = Color(0xFF142540);
+  static const _posterFrame = 120 / 300;
 
   late final PageController _pageController;
+  late final AnimationController _lottie0;
+  late final AnimationController _lottie1;
+  late final AnimationController _lottie2;
   var _page = 0;
   var _completing = false;
   String? _error;
 
+  List<AnimationController> get _lotties => [_lottie0, _lottie1, _lottie2];
+
   @override
   void initState() {
     super.initState();
-    _pageController = PageController();
+    _page = widget.initialPage.clamp(0, _pageCount - 1);
+    _pageController = PageController(initialPage: _page);
+    _lottie0 = AnimationController(vsync: this);
+    _lottie1 = AnimationController(vsync: this);
+    _lottie2 = AnimationController(vsync: this);
   }
 
   @override
   void dispose() {
+    for (final c in _lotties) {
+      c.dispose();
+    }
     _pageController.dispose();
     super.dispose();
   }
 
+  void _sync(int index, {required bool reduceMotion}) {
+    for (var i = 0; i < _lotties.length; i++) {
+      final c = _lotties[i];
+      if (i != index) {
+        c.stop();
+        continue;
+      }
+      if (c.duration == null) continue;
+      if (reduceMotion) {
+        c.value = _posterFrame.clamp(0.0, 1.0);
+        c.stop();
+      } else if (!c.isAnimating) {
+        c.repeat();
+      }
+    }
+  }
+
   Future<void> _goTo(int page) async {
     if (_completing || page < 0 || page >= _pageCount) return;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     setState(() => _page = page);
-    await _pageController.animateToPage(
-      page,
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeOutCubic,
-    );
+    if (reduceMotion) {
+      _pageController.jumpToPage(page);
+    } else {
+      await _pageController.animateToPage(
+        page,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    _sync(page, reduceMotion: reduceMotion);
   }
 
   Future<void> _onPrimary() async {
@@ -91,6 +133,33 @@ class _FirstLaunchIntroScreenState
         .clamp(minScaleFactor: 1.0, maxScaleFactor: 1.3);
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final forwardIcon = isRtl ? Icons.arrow_back : Icons.arrow_forward;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _sync(_page, reduceMotion: reduceMotion);
+    });
+
+    final pages = [
+      (
+        DriverAssets.firstLaunchIntro1,
+        AppStrings.firstLaunchIntroPage1Title,
+        AppStrings.firstLaunchIntroPage1Body,
+        AppStrings.firstLaunchIntroPage1Alt,
+      ),
+      (
+        DriverAssets.firstLaunchIntro2,
+        AppStrings.firstLaunchIntroPage2Title,
+        AppStrings.firstLaunchIntroPage2Body,
+        AppStrings.firstLaunchIntroPage2Alt,
+      ),
+      (
+        DriverAssets.firstLaunchIntro3,
+        AppStrings.firstLaunchIntroPage3Title,
+        AppStrings.firstLaunchIntroPage3Body,
+        AppStrings.firstLaunchIntroPage3Alt,
+      ),
+    ];
 
     return PopScope(
       canPop: _page == 0 && !_completing,
@@ -102,7 +171,7 @@ class _FirstLaunchIntroScreenState
       },
       child: Scaffold(
         key: const Key('first_launch_intro_screen'),
-        backgroundColor: Colors.white,
+        backgroundColor: _paper,
         body: MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: textScale),
           child: SafeArea(
@@ -136,7 +205,7 @@ class _FirstLaunchIntroScreenState
                               DriverTokens.touchTarget,
                               DriverTokens.touchTarget,
                             ),
-                            foregroundColor: DriverTokens.primary,
+                            foregroundColor: const Color(0xFF0A4096),
                           ),
                           child: Text(AppStrings.firstLaunchIntroSkip),
                         )
@@ -149,36 +218,83 @@ class _FirstLaunchIntroScreenState
                   ),
                 ),
                 Expanded(
-                  child: PageView(
+                  child: PageView.builder(
                     key: const Key('first_launch_intro_pager'),
                     controller: _pageController,
+                    itemCount: _pageCount,
                     onPageChanged: (index) {
                       if (_completing) return;
                       setState(() => _page = index);
+                      _sync(index, reduceMotion: reduceMotion);
                     },
-                    children: [
-                      _IntroPage(
-                        key: const Key('first_launch_intro_page_0'),
-                        illustration: DriverAssets.firstLaunchIntro1,
-                        title: AppStrings.firstLaunchIntroPage1Title,
-                        body: AppStrings.firstLaunchIntroPage1Body,
-                        pageIndex: 0,
-                      ),
-                      _IntroPage(
-                        key: const Key('first_launch_intro_page_1'),
-                        illustration: DriverAssets.firstLaunchIntro2,
-                        title: AppStrings.firstLaunchIntroPage2Title,
-                        body: AppStrings.firstLaunchIntroPage2Body,
-                        pageIndex: 1,
-                      ),
-                      _IntroPage(
-                        key: const Key('first_launch_intro_page_2'),
-                        illustration: DriverAssets.firstLaunchIntro3,
-                        title: AppStrings.firstLaunchIntroPage3Title,
-                        body: AppStrings.firstLaunchIntroPage3Body,
-                        pageIndex: 2,
-                      ),
-                    ],
+                    itemBuilder: (context, index) {
+                      final page = pages[index];
+                      final lottie = _lotties[index];
+                      return Padding(
+                        key: Key('first_launch_intro_page_$index'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: DriverTokens.edgeMargin,
+                        ),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              flex: 11,
+                              child: Semantics(
+                                label: page.$4,
+                                image: true,
+                                child: Lottie.asset(
+                                  page.$1,
+                                  key: Key(
+                                    'first_launch_intro_illustration_$index',
+                                  ),
+                                  controller: lottie,
+                                  fit: BoxFit.contain,
+                                  onLoaded: (composition) {
+                                    lottie.duration = composition.duration;
+                                    if (!mounted) return;
+                                    if (index == _page) {
+                                      _sync(
+                                        index,
+                                        reduceMotion: reduceMotion,
+                                      );
+                                    } else {
+                                      lottie
+                                        ..value = 0
+                                        ..stop();
+                                    }
+                                  },
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              page.$2,
+                              key: Key('first_launch_intro_title_$index'),
+                              textAlign: TextAlign.start,
+                              style: const TextStyle(
+                                color: _ink,
+                                fontSize: 26,
+                                fontWeight: FontWeight.w800,
+                                height: 1.2,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              page.$3,
+                              key: Key('first_launch_intro_body_$index'),
+                              textAlign: TextAlign.start,
+                              style: const TextStyle(
+                                color: DriverTokens.textSecondary,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w400,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
                 Padding(
@@ -221,11 +337,13 @@ class _FirstLaunchIntroScreenState
                           key: const Key('first_launch_intro_primary'),
                           onPressed: _completing ? null : _onPrimary,
                           style: FilledButton.styleFrom(
-                            backgroundColor: DriverTokens.primary,
+                            backgroundColor: const Color(0xFF0A4096),
                             foregroundColor: DriverTokens.onPrimary,
-                            disabledBackgroundColor: DriverTokens.primary
+                            disabledBackgroundColor: const Color(0xFF0A4096)
                                 .withValues(alpha: 0.55),
-                            shape: const StadiumBorder(),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                           ),
                           child: _completing
@@ -244,7 +362,7 @@ class _FirstLaunchIntroScreenState
                                         _page == _pageCount - 1
                                             ? AppStrings.firstLaunchIntroStart
                                             : AppStrings.firstLaunchIntroNext,
-                                        textAlign: TextAlign.center,
+                                        textAlign: TextAlign.start,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w700,
                                           fontSize: 16,
@@ -256,6 +374,25 @@ class _FirstLaunchIntroScreenState
                                 ),
                         ),
                       ),
+                      if (kDebugMode)
+                        TextButton(
+                          key: const Key('first_launch_intro_qa_reset'),
+                          onPressed: () async {
+                            await ref
+                                .read(
+                                  firstLaunchIntroCompletedProvider.notifier,
+                                )
+                                .resetForTests();
+                            if (mounted) {
+                              setState(() {
+                                _completing = false;
+                                _page = 0;
+                              });
+                              _pageController.jumpToPage(0);
+                            }
+                          },
+                          child: const Text('QA reset onboarding'),
+                        ),
                     ],
                   ),
                 ),
@@ -263,69 +400,6 @@ class _FirstLaunchIntroScreenState
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _IntroPage extends StatelessWidget {
-  const _IntroPage({
-    super.key,
-    required this.illustration,
-    required this.title,
-    required this.body,
-    required this.pageIndex,
-  });
-
-  final String illustration;
-  final String title;
-  final String body;
-  final int pageIndex;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: DriverTokens.edgeMargin),
-      child: Column(
-        children: [
-          Expanded(
-            flex: 11,
-            child: ExcludeSemantics(
-              child: Image.asset(
-                illustration,
-                key: Key('first_launch_intro_illustration_$pageIndex'),
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-                alignment: Alignment.bottomCenter,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            key: Key('first_launch_intro_title_$pageIndex'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFF0A3078),
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              height: 1.2,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            body,
-            key: Key('first_launch_intro_body_$pageIndex'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: DriverTokens.textSecondary,
-              fontSize: 15,
-              fontWeight: FontWeight.w400,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
       ),
     );
   }
@@ -350,7 +424,9 @@ class _PageIndicator extends StatelessWidget {
             width: i == page ? 22 : 8,
             height: 8,
             decoration: BoxDecoration(
-              color: i == page ? DriverTokens.primary : const Color(0xFFB8C7E8),
+              color: i == page
+                  ? const Color(0xFF0A4096)
+                  : const Color(0xFFB8C7E8),
               borderRadius: BorderRadius.circular(8),
             ),
           ),
@@ -358,3 +434,4 @@ class _PageIndicator extends StatelessWidget {
     );
   }
 }
+
