@@ -20,32 +20,47 @@ class AppStrings {
       isArabic ? 'توصيل بسرعة. بكل ثقة.' : 'Livrez vite. En confiance.';
 
   // --- First-launch intro (product slides; not registration onboarding) ---
-  static String get firstLaunchIntroSkip => isArabic ? 'تخطي' : 'Passer';
+  static String get firstLaunchIntroSkip => isArabic ? 'تخطّي' : 'Passer';
 
-  static String get firstLaunchIntroNext => isArabic ? 'التالي' : 'Suivant';
+  static String get firstLaunchIntroNext => isArabic ? 'متابعة' : 'Continuer';
 
-  static String get firstLaunchIntroStart => isArabic ? 'ابدأ' : 'Commencer';
+  static String get firstLaunchIntroStart => isArabic ? 'ابدأ الآن' : 'Commencer';
 
-  static String get firstLaunchIntroPage1Title =>
-      isArabic ? 'استلم طلبات التوصيل' : 'Recevez des courses';
+  static String get firstLaunchIntroPage1Title => isArabic
+      ? 'متاح للتوصيل،\nوالاختيار لك.'
+      : 'En ligne.\nÀ vous de choisir.';
 
   static String get firstLaunchIntroPage1Body => isArabic
-      ? 'فعّل وضع الاتصال واستلم عروض توصيل مناسبة لمنطقتك.'
-      : 'Passez en ligne et recevez des offres adaptées à votre zone.';
+      ? 'فعّل وضع الاتصال، اطّلع على العروض واقبل الرحلة المناسبة لك.'
+      : 'Passez en ligne, consultez les offres et acceptez la course qui vous convient.';
 
-  static String get firstLaunchIntroPage2Title =>
-      isArabic ? 'وصّل بكل سهولة' : 'Livrez en toute simplicité';
+  static String get firstLaunchIntroPage1Alt => isArabic
+      ? 'سائق بخوذة وهاتف يعرض وضع الاتصال وعرض توصيل يمكن قبوله.'
+      : 'Un livreur casqué et un téléphone affichant le mode en ligne et une offre à accepter.';
+
+  static String get firstLaunchIntroPage2Title => isArabic
+      ? 'من المتجر،\nإلى باب الزبون.'
+      : 'Du retrait\nà la livraison.';
 
   static String get firstLaunchIntroPage2Body => isArabic
-      ? 'تابع كل مرحلة، من استلام الطلب لدى التاجر حتى تسليمه إلى العميل.'
-      : 'Suivez chaque étape, du retrait chez le marchand jusqu’au client.';
+      ? 'توجّه للمتجر، أكّد الاستلام ثم اتبع المسار نحو عنوان الزبون.'
+      : 'Rejoignez le commerce, confirmez le retrait et suivez l’itinéraire vers le client.';
 
-  static String get firstLaunchIntroPage3Title =>
-      isArabic ? 'تحكّم في أرباحك' : 'Gardez le contrôle de vos gains';
+  static String get firstLaunchIntroPage2Alt => isArabic
+      ? 'سائق يتحرّك على مسار توضيحي بين متجر ومنزل الزبون.'
+      : 'Un livreur avance sur un itinéraire illustré entre le commerce et une maison.';
+
+  static String get firstLaunchIntroPage3Title => isArabic
+      ? 'تمّ التوصيل.\nانتهت الرحلة.'
+      : 'Livraison faite.\nCourse terminée.';
 
   static String get firstLaunchIntroPage3Body => isArabic
-      ? 'راجع عمليات التوصيل وتابع أرباحك بكل وضوح.'
-      : 'Consultez vos livraisons et suivez vos revenus en toute clarté.';
+      ? 'أكّد الوصول، اقبض المبلغ المستحق وأنهِ التوصيل.'
+      : 'Confirmez l’arrivée, encaissez le montant dû et terminez la livraison.';
+
+  static String get firstLaunchIntroPage3Alt => isArabic
+      ? 'تسليم المبلغ نقداً للسائق بجانب الكيس وتأكيد التوصيل.'
+      : 'Le paiement en espèces est remis au livreur près du sac et de la confirmation de livraison.';
 
   static String firstLaunchIntroPageSemantics(int page, int total) =>
       isArabic ? 'صفحة $page من $total' : 'Page $page sur $total';
@@ -242,6 +257,18 @@ class AppStrings {
   static String get handoffInvalidState => isArabic
       ? 'التسليم لم يعد متاحًا. حدّث الطلبية.'
       : 'La remise n’est plus disponible. Actualisez la course.';
+
+  // ---------------------------------------------------------------------------
+  // CU036 — Delivery proof (Customer→Driver PIN)
+  // ---------------------------------------------------------------------------
+
+  static String get deliveryCodeLabel => isArabic ? 'رمز التوصيل' : 'Code de livraison';
+  static String get deliveryCodeHint => isArabic ? '٤ أرقام' : '4 chiffres';
+  static String get deliveryCodeHelp => isArabic ? 'اطلب رمز التوصيل من العميل وأدخله هنا.' : "Demandez le code de livraison au client et saisissez-le ici.";
+  static String get deliveryCodeRequired => isArabic ? 'رمز التوصيل مطلوب لإتمام التوصيل.' : "Le code de livraison est requis pour terminer la livraison.";
+  static String get deliveryCodeInvalid => isArabic ? 'رمز غير صحيح. تحقّق منه لدى العميل.' : 'Code incorrect. Vérifiez auprès du client.';
+  static String get deliveryCodeExpired => isArabic ? 'انتهت صلاحية الرمز. اطلب رمزًا جديدًا من العميل.' : "Code expiré. Demandez un nouveau code au client.";
+  static String get deliveryCodeLocked => isArabic ? 'محاولات كثيرة. انتظر أو اطلب رمزًا جديدًا من العميل.' : 'Trop de tentatives. Attendez ou demandez un nouveau code.';
 
   static String get assignmentConflict => isArabic
       ? 'تغيّر التعيين. حدّث الطلبية.'
@@ -1404,6 +1431,17 @@ class AppStrings {
       case 'PICKUP_HANDOFF_INVALID_STATE':
       case 'PICKUP_HANDOFF_ALREADY_CONSUMED':
         return handoffInvalidState;
+      // CU036 delivery proof
+      case 'DELIVERY_PROOF_REQUIRED':
+        return deliveryCodeRequired;
+      case 'DELIVERY_PROOF_CODE_INVALID':
+        return deliveryCodeInvalid;
+      case 'DELIVERY_PROOF_EXPIRED':
+        return deliveryCodeExpired;
+      case 'DELIVERY_PROOF_LOCKED':
+        return deliveryCodeLocked;
+      case 'DELIVERY_PROOF_ASSIGNMENT_CONFLICT':
+        return assignmentConflict;
       case 'DRIVER_DELIVERY_ASSIGNMENT_NOT_ACTIVE':
         return assignmentInactive;
       case 'DRIVER_DELIVERY_INVALID_STATE':

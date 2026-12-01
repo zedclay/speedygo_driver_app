@@ -17,6 +17,7 @@ import 'package:speedygo_driver_app/features/delivery/presentation/widgets/deliv
 import 'package:speedygo_driver_app/features/delivery/presentation/widgets/delivery_map_canvas.dart';
 import 'package:speedygo_driver_app/features/delivery/presentation/widgets/delivery_nav_card.dart';
 import 'package:speedygo_driver_app/features/delivery/presentation/widgets/delivery_status_header.dart';
+import 'package:speedygo_driver_app/features/delivery/presentation/widgets/delivery_code_input.dart';
 import 'package:speedygo_driver_app/features/delivery/presentation/widgets/pickup_code_input.dart';
 
 class CurrentDeliveryScreen extends ConsumerStatefulWidget {
@@ -83,6 +84,13 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
         : null;
     final showCod =
         delivery != null && delivery.canCollectCod && !delivery.isDelivered;
+    // CU036: show PIN input when server flags deliveryProofRequired for the
+    // complete-delivery step (and delivery is not yet completed).
+    final showDeliveryProofUi =
+        delivery != null &&
+        delivery.deliveryProofRequired &&
+        delivery.canCompleteDelivery &&
+        !delivery.isDelivered;
 
     if (delivery == null ||
         state.loadStatus == DeliveryLoadStatus.loading ||
@@ -240,6 +248,37 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
                 },
               ),
             ],
+            // CU036 — delivery proof code input (shown when server requires it)
+            if (showDeliveryProofUi) ...[
+              const SizedBox(height: DriverTokens.spaceLg),
+              DeliveryCodeInput(
+                value: state.deliveryCode,
+                enabled: !state.submitting,
+                onChanged: controller.updateDeliveryCode,
+              ),
+              const SizedBox(height: DriverTokens.spaceMd),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.info_outline,
+                    size: 16,
+                    color: DriverTokens.outline,
+                  ),
+                  const SizedBox(width: DriverTokens.spaceSm),
+                  Expanded(
+                    child: Text(
+                      AppStrings.deliveryCodeHelp,
+                      key: const Key('delivery_code_help_note'),
+                      softWrap: true,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: DriverTokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: DriverTokens.spaceLg),
             const DeliveryHelpCard(),
             // Extra scroll room so validation / COD submit clear the sticky bar.
@@ -251,6 +290,21 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
 
     Widget primaryButton() {
       if (stickyAction == null) return const SizedBox.shrink();
+
+      VoidCallback? resolveOnPressed() {
+        if (state.submitting) return null;
+        if (stickyAction == DeliveryActions.confirmPickup) {
+          return state.canSubmit ? () => controller.confirmPickup() : null;
+        }
+        if (stickyAction == DeliveryActions.completeDelivery) {
+          // CU036: when proof required, gate on canCompleteDelivery.
+          return state.canCompleteDelivery
+              ? () => controller.completeDelivery()
+              : null;
+        }
+        return () => controller.performAction(stickyAction);
+      }
+
       return _StickyBar(
         bottomInset: bottomInset.clamp(0, 24),
         child: SizedBox(
@@ -258,12 +312,10 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
           child: FilledButton.icon(
             key: stickyAction == DeliveryActions.confirmPickup
                 ? const Key('confirm_pickup_button')
+                : stickyAction == DeliveryActions.completeDelivery
+                ? const Key('complete_delivery_button')
                 : Key('delivery_action_$stickyAction'),
-            onPressed: state.submitting
-                ? null
-                : stickyAction == DeliveryActions.confirmPickup
-                ? (state.canSubmit ? () => controller.confirmPickup() : null)
-                : () => controller.performAction(stickyAction),
+            onPressed: resolveOnPressed(),
             icon: Icon(
               stickyAction == DeliveryActions.arrivePickup ||
                       stickyAction == DeliveryActions.arriveCustomer

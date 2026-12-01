@@ -49,6 +49,7 @@ dependencies:
   image_picker: ^1.2.3
   firebase_core: ^4.15.0
   firebase_messaging: ^16.7.0
+  lottie: ^3.3.1
 
 dev_dependencies:
   flutter_test:
@@ -76,6 +77,9 @@ flutter:
   assets:
     - assets/branding/speedygo_logo.png
     - assets/images/first_launch_intro/
+    - assets/onboarding/driver_01_offers.json
+    - assets/onboarding/driver_02_route.json
+    - assets/onboarding/driver_03_complete.json
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
