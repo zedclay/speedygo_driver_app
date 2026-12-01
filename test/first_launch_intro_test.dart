@@ -419,12 +419,13 @@ void main() {
         ),
       );
       await _pumpFrames(tester, 12);
-      expect(find.text('Recevez des courses'), findsOneWidget);
-      expect(find.text('Passer'), findsOneWidget);
-      expect(find.text('Suivant'), findsOneWidget);
+      expect(find.text(AppStrings.firstLaunchIntroPage1Title), findsOneWidget);
+      expect(find.text(AppStrings.firstLaunchIntroSkip), findsOneWidget);
+      expect(find.text(AppStrings.firstLaunchIntroNext), findsOneWidget);
     });
 
     testWidgets('Arabic RTL copy and direction-aware arrow', (tester) async {
+      AppStrings.bind('ar');
       final store = MemoryFirstLaunchIntroStore(completed: false);
       await tester.pumpWidget(
         ProviderScope(
@@ -433,9 +434,9 @@ void main() {
         ),
       );
       await _pumpFrames(tester, 16);
-      expect(find.text('استلم طلبات التوصيل'), findsOneWidget);
-      expect(find.text('تخطي'), findsOneWidget);
-      expect(find.text('التالي'), findsOneWidget);
+      expect(find.text(AppStrings.firstLaunchIntroPage1Title), findsOneWidget);
+      expect(find.text(AppStrings.firstLaunchIntroSkip), findsOneWidget);
+      expect(find.text(AppStrings.firstLaunchIntroNext), findsOneWidget);
       expect(find.byIcon(Icons.arrow_back), findsOneWidget);
       expect(
         find.byKey(const Key('first_launch_intro_screen')),

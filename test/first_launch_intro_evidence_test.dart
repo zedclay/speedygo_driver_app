@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:speedygo_driver_app/app/theme/app_theme.dart';
 import 'package:speedygo_driver_app/core/constants/app_strings.dart';
-import 'package:speedygo_driver_app/core/constants/driver_assets.dart';
 import 'package:speedygo_driver_app/core/locale/locale_controller.dart';
 import 'package:speedygo_driver_app/core/locale/locale_store.dart';
 import 'package:speedygo_driver_app/core/storage/session_store.dart';
@@ -80,14 +79,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    await tester.runAsync(() async {
-      final ctx = tester.element(find.byType(FirstLaunchIntroScreen));
-      await Future.wait([
-        precacheImage(const AssetImage(DriverAssets.firstLaunchIntro1), ctx),
-        precacheImage(const AssetImage(DriverAssets.firstLaunchIntro2), ctx),
-        precacheImage(const AssetImage(DriverAssets.firstLaunchIntro3), ctx),
-      ]);
-    });
+    // Intro illustrations are Lottie JSON — not ImageProvider assets.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
