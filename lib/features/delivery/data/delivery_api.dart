@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:speedygo_driver_app/core/constants/app_constants.dart';
-import 'package:speedygo_driver_app/core/money/dzd_amount.dart';
 import 'package:speedygo_driver_app/core/network/api_error_parser.dart';
 import 'package:speedygo_driver_app/features/delivery/data/delivery_models.dart';
 
