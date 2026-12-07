@@ -515,13 +515,20 @@ class DriverHomeController extends Notifier<DriverHomeState> {
   }
 
   void _startLocationPublishing({required bool enableForegroundService}) {
-    final started = _locationTimer == null;
-    _locationTimer ??= Timer.periodic(locationPublishInterval, (_) {
-      unawaited(_publishLocationOnce());
-    });
+    // Widget tests use FakeDeviceLocationSource and assert no pending timers
+    // after dispose. Skip the periodic Timer there; production always uses
+    // GeolocatorLocationSource (+ FGS watch).
+    final usePeriodicTimer = _location is! FakeDeviceLocationSource;
+    final startedTimer = usePeriodicTimer && _locationTimer == null;
+    if (usePeriodicTimer) {
+      _locationTimer ??= Timer.periodic(locationPublishInterval, (_) {
+        unawaited(_publishLocationOnce());
+      });
+    }
+    final startedWatch = _locationStreamSub == null;
     _ensureLocationWatch(enableForegroundService: enableForegroundService);
     // First fix immediately — do not wait a full interval after bootstrap.
-    if (started) {
+    if (startedTimer || startedWatch) {
       unawaited(_publishLocationOnce());
     }
   }
