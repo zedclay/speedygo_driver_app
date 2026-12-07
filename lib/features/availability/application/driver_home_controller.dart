@@ -155,6 +155,9 @@ class DriverHomeController extends Notifier<DriverHomeState> {
   Timer? _offerPollTimer;
   Timer? _locationTimer;
   Timer? _countdownTimer;
+  StreamSubscription<DevicePosition>? _locationStreamSub;
+  DateTime? _lastPublishedAt;
+  bool _publishInFlight = false;
   bool _disposed = false;
 
   @override
@@ -479,14 +482,16 @@ class DriverHomeController extends Notifier<DriverHomeState> {
   void _syncBackgroundWork() {
     final online = state.isOnline;
     final busyWithDelivery = state.hasActiveDelivery;
-    if (online && !busyWithDelivery) {
-      _startOfferPolling();
-      _startLocationPublishing();
-      _startCountdown();
-    } else if (online && busyWithDelivery) {
+    // Active delivery keeps publishing even for OFFLINE_AFTER_CURRENT_DELIVERY.
+    if (busyWithDelivery) {
       _stopOfferPolling();
-      _startLocationPublishing();
+      _startLocationPublishing(enableForegroundService: true);
       _stopCountdown();
+    } else if (online) {
+      _startOfferPolling();
+      // FGS while online so Home does not silently stop offer-hunt publishes.
+      _startLocationPublishing(enableForegroundService: true);
+      _startCountdown();
     } else {
       _stopBackgroundWork();
     }
@@ -509,20 +514,45 @@ class DriverHomeController extends Notifier<DriverHomeState> {
     _offerPollTimer = null;
   }
 
-  void _startLocationPublishing() {
+  void _startLocationPublishing({required bool enableForegroundService}) {
     final started = _locationTimer == null;
     _locationTimer ??= Timer.periodic(locationPublishInterval, (_) {
       unawaited(_publishLocationOnce());
     });
+    _ensureLocationWatch(enableForegroundService: enableForegroundService);
     // First fix immediately — do not wait a full interval after bootstrap.
     if (started) {
       unawaited(_publishLocationOnce());
     }
   }
 
+  void _ensureLocationWatch({required bool enableForegroundService}) {
+    if (_locationStreamSub != null) return;
+    final notification = LocationForegroundNotificationCopy(
+      title: AppStrings.locationSharingNotificationTitle,
+      text: AppStrings.locationSharingNotificationText,
+      channelName: AppStrings.locationSharingNotificationChannel,
+    );
+    _locationStreamSub = _location
+        .watchPositions(
+          enableForegroundService: enableForegroundService,
+          notification: notification,
+        )
+        .listen(
+          (fix) {
+            unawaited(_publishLocationFix(fix));
+          },
+          onError: (_) {
+            // Soft-fail: timer path and resume still retry. Do not invent fixes.
+          },
+        );
+  }
+
   void _stopLocationPublishing() {
     _locationTimer?.cancel();
     _locationTimer = null;
+    unawaited(_locationStreamSub?.cancel());
+    _locationStreamSub = null;
   }
 
   void _startCountdown() {
@@ -684,16 +714,47 @@ class DriverHomeController extends Notifier<DriverHomeState> {
     if (!state.isOnline && !state.hasActiveDelivery) return;
     try {
       await _ensureLocationReady(requestIfNeeded: false);
-      state = state.copyWith(locationStatus: LocationUiStatus.publishing);
       final position = await _location.getCurrentPosition();
-      // Nest uses server receive time as recordedAt. Refuse to publish a
-      // last-known fix whose measurement age would hide STALE freshness.
-      final measuredAt = position.measuredAt;
-      if (position.fromLastKnown && measuredAt != null) {
-        final age = DateTime.now().difference(measuredAt);
-        if (age > GeolocatorLocationSource.maxLastKnownAge) {
-          throw const DeviceLocationException(DeviceLocationFailure.timeout);
-        }
+      await _publishLocationFix(position);
+    } on DeviceLocationException catch (error) {
+      if (_disposed) return;
+      state = state.copyWith(
+        locationStatus: _mapLocationFailure(error.failure),
+        locationMessage: AppStrings.locationErrorFor(error.failure.name),
+      );
+    } on AppException catch (error) {
+      if (_disposed) return;
+      state = state.copyWith(
+        locationStatus: LocationUiStatus.error,
+        locationMessage: AppStrings.locationApiErrorFor(
+          error.code,
+          fallback: error.message,
+        ),
+      );
+    }
+  }
+
+  Future<void> _publishLocationFix(DevicePosition position) async {
+    if (!state.isOnline && !state.hasActiveDelivery) return;
+    if (_publishInFlight || _disposed) return;
+    final last = _lastPublishedAt;
+    if (last != null &&
+        DateTime.now().difference(last) < locationPublishInterval) {
+      return;
+    }
+    // Nest uses server receive time as recordedAt. Refuse to publish a
+    // last-known fix whose measurement age would hide STALE freshness.
+    final measuredAt = position.measuredAt;
+    if (position.fromLastKnown && measuredAt != null) {
+      final age = DateTime.now().difference(measuredAt);
+      if (age > GeolocatorLocationSource.maxLastKnownAge) {
+        return;
+      }
+    }
+    _publishInFlight = true;
+    try {
+      if (!_disposed) {
+        state = state.copyWith(locationStatus: LocationUiStatus.publishing);
       }
       await _api.publishLocation(
         DriverLocationUpdate(
@@ -702,6 +763,7 @@ class DriverHomeController extends Notifier<DriverHomeState> {
           accuracyMeters: position.accuracyMeters,
         ),
       );
+      _lastPublishedAt = DateTime.now();
       if (_disposed) return;
       state = state.copyWith(
         locationStatus: LocationUiStatus.ready,
@@ -722,6 +784,8 @@ class DriverHomeController extends Notifier<DriverHomeState> {
           fallback: error.message,
         ),
       );
+    } finally {
+      _publishInFlight = false;
     }
   }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 enum DeviceLocationFailure {
@@ -39,6 +40,19 @@ class DevicePosition {
   final bool fromLastKnown;
 }
 
+/// Optional copy for the Android location foreground-service notification.
+class LocationForegroundNotificationCopy {
+  const LocationForegroundNotificationCopy({
+    required this.title,
+    required this.text,
+    this.channelName,
+  });
+
+  final String title;
+  final String text;
+  final String? channelName;
+}
+
 abstract class DeviceLocationSource {
   Future<bool> isLocationServiceEnabled();
   Future<LocationPermission> checkPermission();
@@ -47,6 +61,16 @@ abstract class DeviceLocationSource {
   Future<bool> openLocationSettings();
   Future<DevicePosition> getCurrentPosition({
     Duration timeout = const Duration(seconds: 15),
+  });
+
+  /// Continuous GPS for publish while the app may be backgrounded.
+  ///
+  /// On Android, [enableForegroundService] starts Geolocator's location FGS
+  /// with [notification] (must be started while the app is visible). Cancel
+  /// the subscription to stop the service. Does not invent coordinates.
+  Stream<DevicePosition> watchPositions({
+    bool enableForegroundService = false,
+    LocationForegroundNotificationCopy? notification,
   });
 }
 
@@ -87,6 +111,64 @@ class GeolocatorLocationSource implements DeviceLocationSource {
     );
   }
 
+  DevicePosition _fromPosition(Position position, {bool fromLastKnown = false}) {
+    return DevicePosition(
+      latitude: position.latitude,
+      longitude: position.longitude,
+      accuracyMeters: position.accuracy.isFinite ? position.accuracy : null,
+      measuredAt: position.timestamp,
+      fromLastKnown: fromLastKnown,
+    );
+  }
+
+  LocationSettings _settings({
+    required bool enableForegroundService,
+    LocationForegroundNotificationCopy? notification,
+    Duration? timeLimit,
+  }) {
+    if (defaultTargetPlatform == TargetPlatform.android &&
+        enableForegroundService) {
+      final copy = notification ??
+          const LocationForegroundNotificationCopy(
+            title: 'SpeedyGo',
+            text: 'Partage de position pendant la livraison',
+            channelName: 'Livraison',
+          );
+      return AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 25,
+        intervalDuration: const Duration(seconds: 10),
+        timeLimit: timeLimit,
+        foregroundNotificationConfig: ForegroundNotificationConfig(
+          notificationTitle: copy.title,
+          notificationText: copy.text,
+          notificationChannelName: copy.channelName ?? 'Livraison',
+          enableWakeLock: true,
+          setOngoing: true,
+          notificationIcon: const AndroidResource(
+            name: 'ic_launcher',
+            defType: 'mipmap',
+          ),
+        ),
+      );
+    }
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return AppleSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 25,
+        timeLimit: timeLimit,
+        pauseLocationUpdatesAutomatically: false,
+        // Background Always / UIBackgroundModes not claimed in this release.
+        allowBackgroundLocationUpdates: false,
+      );
+    }
+    return LocationSettings(
+      accuracy: LocationAccuracy.high,
+      distanceFilter: 25,
+      timeLimit: timeLimit,
+    );
+  }
+
   @override
   Future<DevicePosition> getCurrentPosition({
     Duration timeout = const Duration(seconds: 15),
@@ -104,17 +186,12 @@ class GeolocatorLocationSource implements DeviceLocationSource {
       }
       try {
         final position = await Geolocator.getCurrentPosition(
-          locationSettings: LocationSettings(
-            accuracy: LocationAccuracy.high,
+          locationSettings: _settings(
+            enableForegroundService: false,
             timeLimit: timeout,
           ),
         );
-        return DevicePosition(
-          latitude: position.latitude,
-          longitude: position.longitude,
-          accuracyMeters: position.accuracy.isFinite ? position.accuracy : null,
-          measuredAt: position.timestamp,
-        );
+        return _fromPosition(position);
       } on TimeoutException {
         final last = await Geolocator.getLastKnownPosition();
         final cached = last == null ? null : _fromLastKnown(last);
@@ -156,6 +233,68 @@ class GeolocatorLocationSource implements DeviceLocationSource {
       throw const DeviceLocationException(DeviceLocationFailure.unavailable);
     }
   }
+
+  @override
+  Stream<DevicePosition> watchPositions({
+    bool enableForegroundService = false,
+    LocationForegroundNotificationCopy? notification,
+  }) {
+    final controller = StreamController<DevicePosition>();
+    StreamSubscription<Position>? sub;
+
+    controller.onListen = () async {
+      try {
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission == LocationPermission.denied ||
+            permission == LocationPermission.deniedForever) {
+          controller.addError(
+            const DeviceLocationException(
+              DeviceLocationFailure.permissionDenied,
+            ),
+          );
+          await controller.close();
+          return;
+        }
+        sub = Geolocator.getPositionStream(
+          locationSettings: _settings(
+            enableForegroundService: enableForegroundService,
+            notification: notification,
+          ),
+        ).listen(
+          (position) {
+            if (!controller.isClosed) {
+              controller.add(_fromPosition(position));
+            }
+          },
+          onError: (Object error, StackTrace st) {
+            if (!controller.isClosed) {
+              controller.addError(error, st);
+            }
+          },
+          onDone: () {
+            if (!controller.isClosed) {
+              unawaited(controller.close());
+            }
+          },
+        );
+      } catch (error, st) {
+        if (!controller.isClosed) {
+          controller.addError(error, st);
+          await controller.close();
+        }
+      }
+    };
+
+    controller.onCancel = () async {
+      await sub?.cancel();
+      sub = null;
+    };
+
+    return controller.stream;
+  }
 }
 
 /// Test double — never returns fabricated coordinates unless the test sets them.
@@ -178,6 +317,17 @@ class FakeDeviceLocationSource implements DeviceLocationSource {
   int requestPermissionCount = 0;
   int openAppSettingsCount = 0;
   int openLocationSettingsCount = 0;
+  int watchCount = 0;
+  bool lastWatchForegroundService = false;
+
+  final _watchController = StreamController<DevicePosition>.broadcast();
+
+  /// Tests may push fixes into the watch stream.
+  void emitWatch(DevicePosition fix) {
+    if (!_watchController.isClosed) {
+      _watchController.add(fix);
+    }
+  }
 
   @override
   Future<bool> isLocationServiceEnabled() async => serviceEnabled;
@@ -220,5 +370,15 @@ class FakeDeviceLocationSource implements DeviceLocationSource {
       throw const DeviceLocationException(DeviceLocationFailure.unavailable);
     }
     return value;
+  }
+
+  @override
+  Stream<DevicePosition> watchPositions({
+    bool enableForegroundService = false,
+    LocationForegroundNotificationCopy? notification,
+  }) {
+    watchCount += 1;
+    lastWatchForegroundService = enableForegroundService;
+    return _watchController.stream;
   }
 }
