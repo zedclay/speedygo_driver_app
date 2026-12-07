@@ -27,6 +27,13 @@ if (keyPropertiesFile != null) {
     keystoreProperties.load(FileInputStream(keyPropertiesFile))
 }
 
+val releaseSigningConfigured =
+    keyPropertiesFile != null &&
+        !keystoreProperties.getProperty("storeFile").isNullOrBlank() &&
+        !keystoreProperties.getProperty("keyAlias").isNullOrBlank() &&
+        !keystoreProperties.getProperty("storePassword").isNullOrBlank() &&
+        !keystoreProperties.getProperty("keyPassword").isNullOrBlank()
+
 android {
     namespace = "com.speedygo.speedygo_driver_app"
     compileSdk = flutter.compileSdkVersion
@@ -51,7 +58,7 @@ android {
 
     signingConfigs {
         create("release") {
-            if (keyPropertiesFile != null) {
+            if (releaseSigningConfigured) {
                 keyAlias = keystoreProperties.getProperty("keyAlias")
                 keyPassword = keystoreProperties.getProperty("keyPassword")
                 storeFile = file(keystoreProperties.getProperty("storeFile"))
@@ -62,24 +69,34 @@ android {
 
     buildTypes {
         release {
-            // Never silently fall back to debug for release/AAB.
-            val configured =
-                keyPropertiesFile != null &&
-                    !keystoreProperties.getProperty("storeFile").isNullOrBlank() &&
-                    !keystoreProperties.getProperty("keyAlias").isNullOrBlank()
-            if (!configured) {
-                throw GradleException(
-                    "Release signing is not configured. Place key.properties at " +
-                        "android/key.properties or ~/.speedygo/signing/driver_app.key.properties " +
-                        "(outside Git) pointing at the verified existing upload keystore. " +
-                        "Do not create a replacement key.",
-                )
+            // Never silently fall back to debug. Wire only when key.properties exists.
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
             }
-            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
 
 flutter {
     source = "../.."
+}
+
+// Fail at release-task execution (not during debug configure).
+listOf(
+    "assembleRelease",
+    "bundleRelease",
+    "assembleReleaseUnitTest",
+).forEach { taskName ->
+    tasks.matching { it.name == taskName }.configureEach {
+        doFirst {
+            if (!releaseSigningConfigured) {
+                throw GradleException(
+                    "Release signing is not configured. Place key.properties at " +
+                        "android/key.properties or ~/.speedygo/signing/driver_app.key.properties " +
+                        "(outside Git) pointing at the verified existing upload keystore. " +
+                        "Do not create a replacement key. Release must not fall back to debug.",
+                )
+            }
+        }
+    }
 }
