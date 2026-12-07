@@ -65,17 +65,39 @@ class GeolocatorLocationSource implements DeviceLocationSource {
     Duration timeout = const Duration(seconds: 15),
   }) async {
     try {
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: timeout,
-        ),
-      );
-      return DevicePosition(
-        latitude: position.latitude,
-        longitude: position.longitude,
-        accuracyMeters: position.accuracy.isFinite ? position.accuracy : null,
-      );
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw const DeviceLocationException(
+          DeviceLocationFailure.permissionDenied,
+        );
+      }
+      try {
+        final position = await Geolocator.getCurrentPosition(
+          locationSettings: LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: timeout,
+          ),
+        );
+        return DevicePosition(
+          latitude: position.latitude,
+          longitude: position.longitude,
+          accuracyMeters: position.accuracy.isFinite ? position.accuracy : null,
+        );
+      } on TimeoutException {
+        final last = await Geolocator.getLastKnownPosition();
+        if (last != null) {
+          return DevicePosition(
+            latitude: last.latitude,
+            longitude: last.longitude,
+            accuracyMeters: last.accuracy.isFinite ? last.accuracy : null,
+          );
+        }
+        throw const DeviceLocationException(DeviceLocationFailure.timeout);
+      }
     } on LocationServiceDisabledException {
       throw const DeviceLocationException(
         DeviceLocationFailure.servicesDisabled,
@@ -84,13 +106,19 @@ class GeolocatorLocationSource implements DeviceLocationSource {
       throw const DeviceLocationException(
         DeviceLocationFailure.permissionDenied,
       );
-    } on TimeoutException {
-      throw const DeviceLocationException(DeviceLocationFailure.timeout);
     } on DeviceLocationException {
       rethrow;
     } catch (error) {
       final text = error.toString().toLowerCase();
       if (text.contains('timeout') || text.contains('time limit')) {
+        final last = await Geolocator.getLastKnownPosition();
+        if (last != null) {
+          return DevicePosition(
+            latitude: last.latitude,
+            longitude: last.longitude,
+            accuracyMeters: last.accuracy.isFinite ? last.accuracy : null,
+          );
+        }
         throw const DeviceLocationException(DeviceLocationFailure.timeout);
       }
       if (text.contains('disabled') || text.contains('service')) {

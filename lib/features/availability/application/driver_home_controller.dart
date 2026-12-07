@@ -510,9 +510,14 @@ class DriverHomeController extends Notifier<DriverHomeState> {
   }
 
   void _startLocationPublishing() {
+    final started = _locationTimer == null;
     _locationTimer ??= Timer.periodic(locationPublishInterval, (_) {
       unawaited(_publishLocationOnce());
     });
+    // First fix immediately — do not wait a full interval after bootstrap.
+    if (started) {
+      unawaited(_publishLocationOnce());
+    }
   }
 
   void _stopLocationPublishing() {

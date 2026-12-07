@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,6 +28,21 @@ class DriverShell extends ConsumerStatefulWidget {
 
 class _DriverShellState extends ConsumerState<DriverShell> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  var _homeBootstrapped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Cold-start may land on Current Delivery without mounting Home. Bootstrap
+    // once from the shell so the Geolocator publisher still runs.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _homeBootstrapped) return;
+      _homeBootstrapped = true;
+      unawaited(
+        ref.read(driverHomeControllerProvider.notifier).bootstrap(),
+      );
+    });
+  }
 
   void _openDrawer() => _scaffoldKey.currentState?.openDrawer();
 

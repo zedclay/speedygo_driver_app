@@ -607,6 +607,10 @@ class AppStrings {
   static String get deliveryMapYou => _t('Vous', 'أنت');
   static String get deliveryMapMerchant => _t('Marchand', 'التاجر');
   static String get deliveryMapCustomer => _t('Client', 'العميل');
+  static String get deliveryRouteUnavailable => _t(
+        'Itinéraire routier indisponible.',
+        'مسار الطريق غير متاح.',
+      );
   static String get deliveryWaitingPrepTitle =>
       _t('En attente de préparation', 'في انتظار التحضير');
   static String get deliveryWaitingPrepBody => _t(

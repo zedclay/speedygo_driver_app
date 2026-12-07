@@ -390,9 +390,7 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
                   fit: StackFit.expand,
                   children: [
                     Positioned.fill(
-                      child: DeliveryMapCanvas(
-                        toMerchant: _toMerchant(delivery),
-                      ),
+                      child: DeliveryMapCanvas(delivery: delivery),
                     ),
                     DeliveryDetailsSheet(
                       key: ValueKey('sheet-${delivery.deliveryId}'),
