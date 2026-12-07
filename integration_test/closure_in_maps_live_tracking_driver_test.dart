@@ -166,7 +166,7 @@ void main() {
       step('open_current_delivery');
     } else if (find.byKey(const Key('delivery_live_map')).evaluate().isEmpty) {
       if (routerCtx != null) {
-        GoRouter.of(routerCtx!).go(AppRoutes.currentDelivery);
+        GoRouter.of(routerCtx).go(AppRoutes.currentDelivery);
         await pumpFrames(tester, const Duration(seconds: 4));
         step('go_current_delivery');
       } else {

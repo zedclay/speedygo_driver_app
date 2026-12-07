@@ -48,11 +48,6 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
     super.dispose();
   }
 
-  bool _toMerchant(DriverCurrentDelivery delivery) =>
-      delivery.deliveryStatus == 'DRIVER_ASSIGNED' ||
-      delivery.deliveryStatus == 'TO_PICKUP' ||
-      delivery.deliveryStatus == 'AT_PICKUP';
-
   void _onKeyboardChanged({
     required bool keyboardOpen,
     required DeliverySheetSnaps snaps,
