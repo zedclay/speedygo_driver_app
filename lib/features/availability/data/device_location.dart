@@ -24,11 +24,19 @@ class DevicePosition {
     required this.latitude,
     required this.longitude,
     this.accuracyMeters,
+    this.measuredAt,
+    this.fromLastKnown = false,
   });
 
   final double latitude;
   final double longitude;
   final double? accuracyMeters;
+
+  /// Platform measurement time (Geolocator [Position.timestamp]), when known.
+  final DateTime? measuredAt;
+
+  /// True when this fix came from [Geolocator.getLastKnownPosition].
+  final bool fromLastKnown;
 }
 
 abstract class DeviceLocationSource {
@@ -43,6 +51,11 @@ abstract class DeviceLocationSource {
 }
 
 class GeolocatorLocationSource implements DeviceLocationSource {
+  /// Aligns with matching/tracking freshness: never republish a last-known
+  /// fix older than this. Nest stamps server receive time; stale cache must
+  /// not renew LIVE freshness (REALTIME_TRACKING.md).
+  static const maxLastKnownAge = Duration(seconds: 45);
+
   @override
   Future<bool> isLocationServiceEnabled() =>
       Geolocator.isLocationServiceEnabled();
@@ -59,6 +72,20 @@ class GeolocatorLocationSource implements DeviceLocationSource {
 
   @override
   Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
+
+  DevicePosition? _fromLastKnown(Position last) {
+    final age = DateTime.now().difference(last.timestamp);
+    if (age > maxLastKnownAge) {
+      return null;
+    }
+    return DevicePosition(
+      latitude: last.latitude,
+      longitude: last.longitude,
+      accuracyMeters: last.accuracy.isFinite ? last.accuracy : null,
+      measuredAt: last.timestamp,
+      fromLastKnown: true,
+    );
+  }
 
   @override
   Future<DevicePosition> getCurrentPosition({
@@ -86,15 +113,13 @@ class GeolocatorLocationSource implements DeviceLocationSource {
           latitude: position.latitude,
           longitude: position.longitude,
           accuracyMeters: position.accuracy.isFinite ? position.accuracy : null,
+          measuredAt: position.timestamp,
         );
       } on TimeoutException {
         final last = await Geolocator.getLastKnownPosition();
-        if (last != null) {
-          return DevicePosition(
-            latitude: last.latitude,
-            longitude: last.longitude,
-            accuracyMeters: last.accuracy.isFinite ? last.accuracy : null,
-          );
+        final cached = last == null ? null : _fromLastKnown(last);
+        if (cached != null) {
+          return cached;
         }
         throw const DeviceLocationException(DeviceLocationFailure.timeout);
       }
@@ -112,12 +137,9 @@ class GeolocatorLocationSource implements DeviceLocationSource {
       final text = error.toString().toLowerCase();
       if (text.contains('timeout') || text.contains('time limit')) {
         final last = await Geolocator.getLastKnownPosition();
-        if (last != null) {
-          return DevicePosition(
-            latitude: last.latitude,
-            longitude: last.longitude,
-            accuracyMeters: last.accuracy.isFinite ? last.accuracy : null,
-          );
+        final cached = last == null ? null : _fromLastKnown(last);
+        if (cached != null) {
+          return cached;
         }
         throw const DeviceLocationException(DeviceLocationFailure.timeout);
       }

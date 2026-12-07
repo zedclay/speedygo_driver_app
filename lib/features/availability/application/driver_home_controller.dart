@@ -686,6 +686,15 @@ class DriverHomeController extends Notifier<DriverHomeState> {
       await _ensureLocationReady(requestIfNeeded: false);
       state = state.copyWith(locationStatus: LocationUiStatus.publishing);
       final position = await _location.getCurrentPosition();
+      // Nest uses server receive time as recordedAt. Refuse to publish a
+      // last-known fix whose measurement age would hide STALE freshness.
+      final measuredAt = position.measuredAt;
+      if (position.fromLastKnown && measuredAt != null) {
+        final age = DateTime.now().difference(measuredAt);
+        if (age > GeolocatorLocationSource.maxLastKnownAge) {
+          throw const DeviceLocationException(DeviceLocationFailure.timeout);
+        }
+      }
       await _api.publishLocation(
         DriverLocationUpdate(
           latitude: position.latitude,
