@@ -230,6 +230,10 @@ class _DeliveryMapCanvasState extends ConsumerState<DeliveryMapCanvas> {
               TileLayer(
                 urlTemplate: _tileUrl,
                 userAgentPackageName: 'com.speedygo.speedygo_driver_app',
+                // Avoid BuiltInMapCachingProvider → path_provider in widget tests.
+                tileProvider: NetworkTileProvider(
+                  cachingProvider: const DisabledMapCachingProvider(),
+                ),
               ),
               if (_route.length >= 2)
                 PolylineLayer(
@@ -276,7 +280,7 @@ class _DeliveryMapCanvasState extends ConsumerState<DeliveryMapCanvas> {
               bottom: DriverTokens.spaceMd,
               child: Text(
                 AppStrings.navUnavailable,
-                key: const Key('nav_unavailable'),
+                key: const Key('map_dest_unavailable'),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: DriverTokens.textSecondary,
