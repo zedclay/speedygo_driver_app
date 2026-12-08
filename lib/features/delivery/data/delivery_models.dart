@@ -41,6 +41,10 @@ class DriverCurrentDelivery {
     this.dropoffEntrance,
     this.dropoffLandmark,
     this.dropoffInstructions,
+    this.pickupLatitude,
+    this.pickupLongitude,
+    this.dropoffLatitude,
+    this.dropoffLongitude,
     /// CU036: when true, Driver must supply deliveryCode to complete delivery.
     this.deliveryProofRequired = false,
   });
@@ -67,10 +71,28 @@ class DriverCurrentDelivery {
   final String? dropoffEntrance;
   final String? dropoffLandmark;
   final String? dropoffInstructions;
+  final double? pickupLatitude;
+  final double? pickupLongitude;
+  final double? dropoffLatitude;
+  final double? dropoffLongitude;
 
   /// CU036: server signals a pending delivery proof is required.
   /// True → Driver must enter the 4-digit code from the Customer before completing.
   final bool deliveryProofRequired;
+
+  /// Destination for in-app route: pickup until picked up, then dropoff.
+  ({double latitude, double longitude})? get routeDestination {
+    if (isPickedUp) {
+      final lat = dropoffLatitude;
+      final lng = dropoffLongitude;
+      if (lat == null || lng == null) return null;
+      return (latitude: lat, longitude: lng);
+    }
+    final lat = pickupLatitude;
+    final lng = pickupLongitude;
+    if (lat == null || lng == null) return null;
+    return (latitude: lat, longitude: lng);
+  }
 
   List<({String label, String value})> visibleDropoffDetails({
     required String buildingLabel,
@@ -155,9 +177,23 @@ class DriverCurrentDelivery {
       dropoffEntrance: _optionalJsonText(json['dropoffEntrance']),
       dropoffLandmark: _optionalJsonText(json['dropoffLandmark']),
       dropoffInstructions: _optionalJsonText(json['dropoffInstructions']),
+      pickupLatitude: _optionalJsonDouble(json['pickupLatitude']),
+      pickupLongitude: _optionalJsonDouble(json['pickupLongitude']),
+      dropoffLatitude: _optionalJsonDouble(json['dropoffLatitude']),
+      dropoffLongitude: _optionalJsonDouble(json['dropoffLongitude']),
       deliveryProofRequired: json['deliveryProofRequired'] == true,
     );
   }
+}
+
+double? _optionalJsonDouble(Object? value) {
+  if (value is num) {
+    return value.toDouble();
+  }
+  if (value is String) {
+    return double.tryParse(value);
+  }
+  return null;
 }
 
 String? _optionalJsonText(Object? value) {

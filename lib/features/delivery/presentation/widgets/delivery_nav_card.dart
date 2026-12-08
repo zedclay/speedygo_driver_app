@@ -4,15 +4,23 @@ import 'package:go_router/go_router.dart';
 import 'package:speedygo_driver_app/core/constants/app_constants.dart';
 import 'package:speedygo_driver_app/core/constants/app_strings.dart';
 import 'package:speedygo_driver_app/core/design_system/driver_tokens.dart';
+import 'package:speedygo_driver_app/features/delivery/application/external_maps_launcher.dart';
 import 'package:speedygo_driver_app/features/delivery/data/delivery_models.dart';
 
-/// Provider-neutral navigation card for the bottom delivery sheet.
+/// Navigation card for the bottom delivery sheet.
 ///
-/// Maps and call remain honest blocked entries (no fake ETA / distance).
+/// External Itinéraire opens Google Maps URLs using [routeDestination]
+/// (pickup until picked up, then authorized drop-off). In-app Geoapify
+/// route stays on [DeliveryMapCanvas]. Contact remains honest-blocked.
 class DeliveryNavCard extends StatelessWidget {
-  const DeliveryNavCard({super.key, required this.delivery});
+  const DeliveryNavCard({
+    super.key,
+    required this.delivery,
+    this.mapsLauncher = const ExternalMapsLauncher(),
+  });
 
   final DriverCurrentDelivery delivery;
+  final ExternalMapsLauncher mapsLauncher;
 
   bool get _toMerchant =>
       delivery.deliveryStatus == 'DRIVER_ASSIGNED' ||
@@ -30,8 +38,9 @@ class DeliveryNavCard extends StatelessWidget {
     final title = _toMerchant
         ? AppStrings.navPickupTitle
         : AppStrings.navDropoffTitle;
+    final dest = delivery.routeDestination;
     return Column(
-      key: const Key('nav_unavailable'),
+      key: Key(dest == null ? 'nav_unavailable' : 'nav_card'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
@@ -198,10 +207,10 @@ class DeliveryNavCard extends StatelessWidget {
           children: [
             Expanded(
               child: _ActionTile(
+                key: const Key('nav_open_maps'),
                 icon: Icons.assistant_navigation,
                 label: AppStrings.navExternal,
-                onTap: () =>
-                    context.push(AppRoutes.blockedFor(BlockedKind.maps)),
+                onTap: () => _openItineraire(context),
               ),
             ),
             const SizedBox(width: DriverTokens.spaceMd),
@@ -218,6 +227,33 @@ class DeliveryNavCard extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _openItineraire(BuildContext context) async {
+    final dest = delivery.routeDestination;
+    if (dest == null) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.navMissingCoordinates)),
+      );
+      return;
+    }
+    try {
+      final ok = await mapsLauncher.openDirections(
+        latitude: dest.latitude,
+        longitude: dest.longitude,
+      );
+      if (!ok && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.navOpenMapsFailed)),
+        );
+      }
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.navOpenMapsFailed)),
+      );
+    }
   }
 
   List<Widget> _dropoffInstructions(ThemeData theme) {
@@ -279,6 +315,7 @@ class DeliveryNavCard extends StatelessWidget {
 
 class _ActionTile extends StatelessWidget {
   const _ActionTile({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,

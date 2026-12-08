@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,8 +26,42 @@ class DriverShell extends ConsumerStatefulWidget {
   ConsumerState<DriverShell> createState() => _DriverShellState();
 }
 
-class _DriverShellState extends ConsumerState<DriverShell> {
+class _DriverShellState extends ConsumerState<DriverShell>
+    with WidgetsBindingObserver {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  var _homeBootstrapped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Cold-start may land on Current Delivery without mounting Home. Bootstrap
+    // once from the shell so the Geolocator publisher still runs.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _homeBootstrapped) return;
+      _homeBootstrapped = true;
+      unawaited(
+        ref.read(driverHomeControllerProvider.notifier).bootstrap(),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Resume from any shell branch (delivery, not only Home). FGS publish is
+    // started while visible; Home/background relies on the location FGS.
+    if (state == AppLifecycleState.resumed) {
+      unawaited(
+        ref.read(driverHomeControllerProvider.notifier).onAppResumed(),
+      );
+    }
+  }
 
   void _openDrawer() => _scaffoldKey.currentState?.openDrawer();
 

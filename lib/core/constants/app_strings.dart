@@ -601,12 +601,32 @@ class AppStrings {
   static String get navCopy => _t('Copier', 'نسخ');
   static String get navCopied => _t('Copié.', 'تم النسخ.');
   static String get navDistance => _t('Distance', 'المسافة');
-  static String get navExternal => _t('Nav. externe', 'تنقل خارجي');
+  static String get navExternal => _t('Itinéraire', 'الاتجاهات');
+  static String get navOpenMapsFailed => _t(
+    'Impossible d’ouvrir Google Maps. Réessayez ou utilisez l’itinéraire dans l’app.',
+    'تعذّر فتح خرائط Google. أعد المحاولة أو استخدم المسار داخل التطبيق.',
+  );
+  static String get navMissingCoordinates => _t(
+    'Destination indisponible : coordonnées manquantes pour cette étape.',
+    'الوجهة غير متاحة: إحداثيات هذه المرحلة غير متوفرة.',
+  );
+  static String get locationSharingNotificationTitle =>
+      _t('Livraison SpeedyGo', 'توصيل SpeedyGo');
+  static String get locationSharingNotificationText => _t(
+    'Partage de position actif pendant la course',
+    'مشاركة الموقع نشطة أثناء التوصيل',
+  );
+  static String get locationSharingNotificationChannel =>
+      _t('Livraison', 'التوصيل');
   static String get navContact => _t('Contacter', 'اتصال');
   static String get deliveryInProgressBadge => _t('En cours', 'جارية');
   static String get deliveryMapYou => _t('Vous', 'أنت');
   static String get deliveryMapMerchant => _t('Marchand', 'التاجر');
   static String get deliveryMapCustomer => _t('Client', 'العميل');
+  static String get deliveryRouteUnavailable => _t(
+        'Itinéraire routier indisponible.',
+        'مسار الطريق غير متاح.',
+      );
   static String get deliveryWaitingPrepTitle =>
       _t('En attente de préparation', 'في انتظار التحضير');
   static String get deliveryWaitingPrepBody => _t(
