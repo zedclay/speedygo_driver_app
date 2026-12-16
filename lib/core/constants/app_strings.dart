@@ -1048,6 +1048,36 @@ class AppStrings {
     'اختر تاريخ انتهاء صالحًا (اليوم أو بعده).',
   );
   static String get uploadPick => _t('Choisir un fichier', 'اختيار ملف');
+  static String get uploadAddDocument =>
+      _t('Ajouter un document', 'إضافة مستند');
+  static String get uploadCaptureTitle =>
+      _t('Ajouter un document', 'إضافة مستند');
+  static String get uploadCaptureSubtitle => _t(
+        'Photo nette du document, ou fichier PDF / image.',
+        'صورة واضحة للمستند، أو ملف PDF / صورة.',
+      );
+  static String get uploadCaptureCamera =>
+      _t('Prendre une photo', 'التقاط صورة');
+  static String get uploadCaptureCameraHint => _t(
+        'Utilisez l’appareil photo du téléphone',
+        'استخدم كاميرا الهاتف',
+      );
+  static String get uploadCaptureGallery =>
+      _t('Choisir dans la galerie', 'اختيار من المعرض');
+  static String get uploadCaptureGalleryHint => _t(
+        'Image déjà enregistrée sur l’appareil',
+        'صورة محفوظة على الجهاز',
+      );
+  static String get uploadCaptureFiles =>
+      _t('Choisir un fichier', 'اختيار ملف');
+  static String get uploadCaptureFilesHint => _t(
+        'PDF, JPEG ou PNG depuis Fichiers',
+        'PDF أو JPEG أو PNG من الملفات',
+      );
+  static String get uploadCaptureHintRow => _t(
+        'Caméra · Galerie · Fichier (PDF / JPEG / PNG)',
+        'كاميرا · معرض · ملف (PDF / JPEG / PNG)',
+      );
   static String get uploadSend => _t('Envoyer', 'إرسال');
   static String get uploadFormats => _t(
     'PDF, JPEG ou PNG — 10 Mo maximum.',

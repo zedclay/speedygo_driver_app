@@ -137,12 +137,16 @@ class OnboardingController extends Notifier<OnboardingState> {
     return ok;
   }
 
-  /// Picks a file, uploads bytes (multipart), then registers metadata.
-  Future<bool> uploadDocument(String type, {String? expiryDate}) async {
+  /// Picks a document (camera / gallery / files), uploads bytes, then metadata.
+  Future<bool> uploadDocument(
+    String type, {
+    String? expiryDate,
+    DocumentCaptureSource source = DocumentCaptureSource.files,
+  }) async {
     if (state.busy) return false;
     PickedDocument? pickedFile;
     try {
-      pickedFile = await ref.read(documentSourceProvider).pick();
+      pickedFile = await ref.read(documentSourceProvider).pickFrom(source);
     } on DocumentPickerUnavailable {
       state = state.copyWith(
         errorMessage: AppStrings.uploadPickerUnavailable,
