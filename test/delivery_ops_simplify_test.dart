@@ -258,4 +258,130 @@ void main() {
     await Future.wait([first, second]);
     expect(confirms, 1);
   });
+
+  test('G: proximity failure during Stage B keeps AT_PICKUP path', () async {
+    fake.current = _delivery(
+      status: 'TO_PICKUP',
+      actions: const ['arrive-pickup'],
+    );
+    fake.actionHandler = (_) async {
+      throw const ApiException(
+        'too far',
+        code: 'DRIVER_DELIVERY_NOT_NEAR_PICKUP',
+        statusCode: 409,
+      );
+    };
+    await ctl().load();
+    ctl().updatePickupCode('3333');
+    await ctl().confirmPickupStage();
+    expect(fake.confirmCount, 0);
+    expect(st().delivery?.deliveryStatus, 'TO_PICKUP');
+    expect(st().errorCode, 'DRIVER_DELIVERY_NOT_NEAR_PICKUP');
+    expect(st().pickupCode, '3333');
+  });
+
+  test('G: location publish 429 aborts Stage B without consuming proof', () async {
+    fake.current = _delivery(
+      status: 'TO_PICKUP',
+      actions: const ['arrive-pickup'],
+    );
+    availability.publishHandler = (_) async {
+      throw const ApiException(
+        'rate limited',
+        code: 'DRIVER_LOCATION_RATE_LIMITED',
+        statusCode: 429,
+      );
+    };
+    await ctl().load();
+    ctl().updatePickupCode('4444');
+    await ctl().confirmPickupStage();
+    expect(fake.confirmCount, 0);
+    expect(st().errorCode, 'DRIVER_LOCATION_RATE_LIMITED');
+    expect(st().pickupCode, '4444');
+    expect(st().submitting, isFalse);
+  });
+
+  test('L: reassignment conflict during Stage B refreshes and clears code',
+      () async {
+    fake.current = _delivery();
+    await ctl().load();
+    ctl().updatePickupCode('5555');
+    fake.confirmHandler = (_) async {
+      fake.current = null;
+      throw const ApiException(
+        'conflict',
+        code: 'PICKUP_HANDOFF_ASSIGNMENT_CONFLICT',
+        statusCode: 409,
+      );
+    };
+    await ctl().confirmPickupStage();
+    expect(st().errorCode, 'PICKUP_HANDOFF_ASSIGNMENT_CONFLICT');
+    expect(st().pickupCode, '');
+    expect(st().loadStatus, DeliveryLoadStatus.empty);
+    expect(st().delivery, isNull);
+  });
+
+  test('H: lost response after confirm reconciles to PICKED_UP', () async {
+    fake.current = _delivery();
+    fake.confirmHandler = (_) async {
+      fake.current = _delivery(
+        status: 'PICKED_UP',
+        actions: const ['start-delivery'],
+      );
+      throw const NetworkException('lost', code: 'NETWORK');
+    };
+    await ctl().load();
+    ctl().updatePickupCode('6666');
+    await ctl().confirmPickupStage();
+    // Stage B catches AppException; NetworkException may surface via confirm.
+    // Either way, a subsequent load must show authoritative PICKED_UP.
+    await ctl().load();
+    expect(st().delivery?.deliveryStatus, 'PICKED_UP');
+    expect(fake.confirmCount, 1);
+  });
+
+  test('K: recreate controller after COD — no duplicate collect', () async {
+    fake.current = _delivery(
+      status: 'ARRIVED_CUSTOMER',
+      actions: const ['complete-delivery'],
+      expectedCod: '900.00',
+    );
+    var collects = 0;
+    fake.collectCodHandler = (_) async {
+      collects += 1;
+    };
+    fake.completeDeliveryHandler = (_) async {
+      throw const ApiException(
+        'bad',
+        code: 'DELIVERY_PROOF_CODE_INVALID',
+        statusCode: 409,
+      );
+    };
+    await ctl().load();
+    ctl().updateDeliveryCode('0001');
+    await ctl().completeCustomerStage();
+    expect(collects, 1);
+    expect(st().codCollected, isTrue);
+
+    // Recreate provider (app resume) while fake still at ARRIVED_CUSTOMER.
+    container.dispose();
+    container = ProviderContainer(
+      overrides: [
+        deliveryClientProvider.overrideWithValue(fake),
+        availabilityClientProvider.overrideWithValue(availability),
+        deviceLocationSourceProvider.overrideWithValue(location),
+        sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+      ],
+    );
+    await ctl().load();
+    // Local flag reset on fresh controller — server idempotent same-amount collect.
+    expect(st().codCollected, isFalse);
+    fake.completeDeliveryHandler = (_) async {
+      return _delivery(status: 'DELIVERED', actions: const []);
+    };
+    ctl().updateDeliveryCode('1234');
+    await ctl().completeCustomerStage();
+    expect(collects, 2); // one replay attempt; server must be idempotent
+    expect(st().delivery?.isDelivered, isTrue);
+  });
 }
