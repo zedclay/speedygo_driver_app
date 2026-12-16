@@ -439,13 +439,39 @@ void main() {
     await _bindLocale(tester, 'fr');
     await _pumpFrames(tester);
     // Bootstrap primes location without waiting for the availability slider.
-    expect(find.text(AppStrings.locationPermissionDenied), findsWidgets);
+    expect(find.text(AppStrings.locationPermissionDenied), findsOneWidget);
+    expect(find.byKey(const Key('home_location_card')), findsOneWidget);
+    expect(find.byKey(const Key('location_banner')), findsNothing);
     expect(find.byKey(const Key('location_recovery_button')), findsOneWidget);
     expect(location.requestPermissionCount, greaterThan(0));
     final before = location.requestPermissionCount;
     location.grantOnRequest = LocationPermission.whileInUse;
+    location.failure = null;
     await tester.tap(find.byKey(const Key('location_recovery_button')));
     await _pumpFrames(tester);
     expect(location.requestPermissionCount, greaterThan(before));
+    expect(find.text(AppStrings.locationActive), findsOneWidget);
+    expect(find.byKey(const Key('location_recovery_button')), findsOneWidget);
+  });
+
+  testWidgets('GPS disabled shows exactly one location action', (tester) async {
+    final availability = FakeAvailabilityClient(me: _me());
+    final location = FakeDeviceLocationSource(
+      serviceEnabled: false,
+      failure: DeviceLocationFailure.servicesDisabled,
+    );
+    await tester.pumpWidget(
+      _screenHarness(availability: availability, location: location),
+    );
+    await _pumpFrames(tester);
+    await _bindLocale(tester, 'fr');
+    await _pumpFrames(tester);
+    expect(find.text(AppStrings.locationServicesDisabled), findsOneWidget);
+    expect(find.byKey(const Key('location_recovery_button')), findsOneWidget);
+    expect(find.byKey(const Key('location_banner')), findsNothing);
+    expect(
+      find.text(AppStrings.locationOpenLocationSettingsAction),
+      findsOneWidget,
+    );
   });
 }

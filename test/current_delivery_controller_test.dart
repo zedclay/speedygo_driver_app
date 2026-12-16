@@ -4,6 +4,9 @@ import 'package:speedygo_driver_app/core/constants/app_strings.dart';
 import 'package:speedygo_driver_app/core/errors/app_exception.dart';
 import 'package:speedygo_driver_app/core/storage/session_store.dart';
 import 'package:speedygo_driver_app/features/auth/application/auth_infrastructure.dart';
+import 'package:speedygo_driver_app/features/availability/application/availability_providers.dart';
+import 'package:speedygo_driver_app/features/availability/data/availability_api.dart';
+import 'package:speedygo_driver_app/features/availability/data/device_location.dart';
 import 'package:speedygo_driver_app/features/delivery/application/current_delivery_controller.dart';
 import 'package:speedygo_driver_app/features/delivery/data/delivery_api.dart';
 import 'package:speedygo_driver_app/features/delivery/data/delivery_models.dart';
@@ -38,6 +41,12 @@ void main() {
     container = ProviderContainer(
       overrides: [
         deliveryClientProvider.overrideWithValue(fake),
+        availabilityClientProvider.overrideWithValue(FakeAvailabilityClient()),
+        deviceLocationSourceProvider.overrideWithValue(
+          FakeDeviceLocationSource(
+            position: const DevicePosition(latitude: 36.75, longitude: 3.06),
+          ),
+        ),
         sessionStoreProvider.overrideWithValue(MemorySessionStore()),
       ],
     );
@@ -63,7 +72,7 @@ void main() {
     await controller().load();
     expect(state().loadStatus, DeliveryLoadStatus.ready);
     expect(state().delivery?.isAtPickup, isTrue);
-    expect(state().canSubmit, isTrue); // legacy empty code allowed
+    expect(state().canSubmit, isFalse); // Stage B requires 4-digit code
   });
 
   test('incomplete code disables submit; 4 digits enables', () async {
@@ -99,16 +108,44 @@ void main() {
     },
   );
 
-  test('successful legacy confirmation sends empty body', () async {
-    fake.current = _delivery();
+  test('confirmPickupStage requires code then confirms and starts delivery',
+      () async {
+    fake.current = _delivery(
+      status: 'TO_PICKUP',
+      actions: const ['arrive-pickup'],
+    );
+    final paths = <String>[];
+    fake.actionHandler = (path) async {
+      paths.add(path);
+      if (path.contains('arrive-pickup')) {
+        return _delivery(
+          status: 'AT_PICKUP',
+          actions: const ['confirm-pickup'],
+        );
+      }
+      if (path.contains('start-delivery')) {
+        return _delivery(
+          status: 'IN_TRANSIT',
+          actions: const ['arrive-customer'],
+        );
+      }
+      throw StateError('unexpected $path');
+    };
     fake.confirmHandler = (body) async {
-      expect(body.toJson(), isEmpty);
-      return _delivery(status: 'PICKED_UP', actions: const ['start-delivery']);
+      expect(body.pickupCode, '0427');
+      return _delivery(
+        status: 'PICKED_UP',
+        actions: const ['start-delivery'],
+      );
     };
     await controller().load();
-    await controller().confirmPickup();
-    expect(fake.lastConfirmBody?.toJson(), isEmpty);
-    expect(state().delivery?.isPickedUp, isTrue);
+    controller().updatePickupCode('0427');
+    await controller().confirmPickupStage();
+    expect(paths.any((p) => p.contains('arrive-pickup')), isTrue);
+    expect(paths.any((p) => p.contains('start-delivery')), isTrue);
+    expect(fake.confirmCount, 1);
+    expect(state().delivery?.deliveryStatus, 'IN_TRANSIT');
+    expect(state().submitting, isFalse);
   });
 
   test('incorrect code keeps in-memory code', () async {
@@ -218,9 +255,16 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 40));
       return _delivery(status: 'PICKED_UP', actions: const ['start-delivery']);
     };
+    fake.actionHandler = (_) async {
+      return _delivery(
+        status: 'IN_TRANSIT',
+        actions: const ['arrive-customer'],
+      );
+    };
     await controller().load();
-    final first = controller().confirmPickup();
-    final second = controller().confirmPickup();
+    controller().updatePickupCode('1234');
+    final first = controller().confirmPickupStage();
+    final second = controller().confirmPickupStage();
     await Future.wait([first, second]);
     expect(started, 1);
   });

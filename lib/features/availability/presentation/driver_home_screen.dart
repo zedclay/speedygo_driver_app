@@ -208,30 +208,6 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen>
                         state: state,
                         controller: controller,
                       ),
-                      if (state.locationMessage != null) ...[
-                        const SizedBox(height: DriverTokens.spaceMd),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            InfoBanner(
-                              key: const Key('location_banner'),
-                              message: state.locationMessage!,
-                              tone: StatusTone.danger,
-                              icon: Icons.location_off_outlined,
-                            ),
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: TextButton(
-                                key: const Key('location_recovery_button'),
-                                onPressed: () => controller.recoverLocation(),
-                                child: Text(
-                                  controller.locationRecoveryActionLabel(),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
                       if (state.errorMessage != null) ...[
                         const SizedBox(height: DriverTokens.spaceMd),
                         GestureDetector(
@@ -475,37 +451,9 @@ class _AvailabilityStatusCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: DriverTokens.spaceMd),
-            Row(
-              children: [
-                Icon(
-                  state.locationStatus == LocationUiStatus.ready
-                      ? Icons.location_on
-                      : Icons.location_off_outlined,
-                  size: 18,
-                  color: state.locationStatus == LocationUiStatus.ready
-                      ? DriverTokens.primary
-                      : DriverTokens.danger,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    AppStrings.locationStatusLine(state.locationStatus.name),
-                    key: const Key('home_location_status_line'),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: DriverTokens.navy,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  key: const Key('home_location_check_button'),
-                  onPressed: () => controller.recoverLocation(),
-                  child: Text(
-                    state.locationStatus == LocationUiStatus.ready
-                        ? AppStrings.zoneCheckCta
-                        : controller.locationRecoveryActionLabel(),
-                  ),
-                ),
-              ],
+            _LocationStatusCard(
+              state: state,
+              controller: controller,
             ),
             if (state.isBlocked ||
                 (state.me != null && !state.me!.operationalReady)) ...[
@@ -521,6 +469,114 @@ class _AvailabilityStatusCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Single Home location surface: message + one action (no duplicate banner).
+class _LocationStatusCard extends StatelessWidget {
+  const _LocationStatusCard({
+    required this.state,
+    required this.controller,
+  });
+
+  final DriverHomeState state;
+  final DriverHomeController controller;
+
+  bool get _needsAttention {
+    switch (state.locationStatus) {
+      case LocationUiStatus.ready:
+      case LocationUiStatus.acquiring:
+      case LocationUiStatus.publishing:
+      case LocationUiStatus.unknown:
+        return false;
+      case LocationUiStatus.servicesDisabled:
+      case LocationUiStatus.permissionDenied:
+      case LocationUiStatus.permissionDeniedForever:
+      case LocationUiStatus.timeout:
+      case LocationUiStatus.unavailable:
+      case LocationUiStatus.error:
+        return true;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ready = state.locationStatus == LocationUiStatus.ready;
+    final acquiring = state.locationStatus == LocationUiStatus.acquiring ||
+        state.locationStatus == LocationUiStatus.publishing;
+    final message = state.locationMessage ??
+        AppStrings.locationStatusLine(state.locationStatus.name);
+    final bg = ready
+        ? DriverTokens.successContainer
+        : acquiring
+        ? DriverTokens.primaryContainer
+        : _needsAttention
+        ? DriverTokens.dangerContainer
+        : DriverTokens.surfaceContainer;
+
+    return Container(
+      key: const Key('home_location_card'),
+      padding: const EdgeInsets.all(DriverTokens.spaceMd),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(DriverTokens.radiusMd),
+        border: Border.all(color: DriverTokens.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                ready
+                    ? Icons.location_on
+                    : acquiring
+                    ? Icons.my_location
+                    : Icons.location_off_outlined,
+                size: 22,
+                color: ready
+                    ? DriverTokens.success
+                    : acquiring
+                    ? DriverTokens.primary
+                    : DriverTokens.danger,
+              ),
+              const SizedBox(width: DriverTokens.spaceSm),
+              Expanded(
+                child: Text(
+                  message,
+                  key: const Key('home_location_status_line'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: DriverTokens.navy,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+              if (acquiring) ...[
+                const SizedBox(width: DriverTokens.spaceSm),
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ],
+            ],
+          ),
+          if (controller.showsLocationAction) ...[
+            const SizedBox(height: DriverTokens.spaceMd),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton.tonal(
+                key: const Key('location_recovery_button'),
+                onPressed: () => controller.recoverLocation(),
+                child: Text(controller.locationRecoveryActionLabel()),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -4,6 +4,10 @@
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>SpeedyGo utilise votre position pour vous proposer des courses et confirmer votre éligibilité à l’acceptation.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SpeedyGo utilise l’appareil photo pour photographier vos documents d’identité et de permis lors de l’inscription.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>SpeedyGo accède à vos photos pour joindre des documents d’identité et de permis lors de l’inscription.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

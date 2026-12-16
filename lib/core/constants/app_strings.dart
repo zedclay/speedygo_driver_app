@@ -374,6 +374,13 @@ class AppStrings {
   static String get locationActive =>
       isArabic ? 'الموقع نشط' : 'Localisation active';
 
+  static String get locationAcquiring => isArabic
+      ? 'جاري تحديد موقعك…'
+      : 'Obtention de votre position…';
+
+  static String get locationAcquiringAction =>
+      isArabic ? 'جاري التحديد…' : 'Recherche…';
+
   static String get locationNotChecked =>
       isArabic ? 'الموقع غير مُتحقق منه بعد' : 'Localisation non vérifiée';
 
@@ -532,6 +539,8 @@ class AppStrings {
     switch (statusName) {
       case 'ready':
         return locationActive;
+      case 'acquiring':
+        return locationAcquiring;
       case 'publishing':
         return locationPublishing;
       case 'servicesDisabled':
@@ -901,7 +910,37 @@ class AppStrings {
       _t('Itinéraire de la course', 'مسار الرحلة');
 
   static String get offerAcceptCta =>
-      _t('Accepter la course', 'قبول الرحلة');
+      _t('Accepter et partir', 'قبول والانطلاق');
+  static String get offerAcceptAndDepart =>
+      _t('Accepter et partir', 'قبول والانطلاق');
+  static String get confirmPickupStage =>
+      _t('Confirmer le retrait', 'تأكيد الاستلام');
+  static String get confirmPickupStageBusy =>
+      _t('Confirmation du retrait…', 'جاري تأكيد الاستلام…');
+  static String get completeDeliveryStage =>
+      _t('Terminer la livraison', 'إنهاء التوصيل');
+  static String get completeDeliveryStageBusy =>
+      _t('Finalisation…', 'جاري الإنهاء…');
+  static String completeCodFinish(String amountLabel) => _t(
+        'J’ai reçu $amountLabel — Terminer',
+        'استلمت $amountLabel — إنهاء',
+      );
+  static String get codAlreadyCollectedHint => _t(
+        'Encaissement COD déjà enregistré. Terminez la livraison.',
+        'تم تسجيل تحصيل الدفع عند الاستلام. أنهِ التوصيل.',
+      );
+  static String get codInvalidAmount => _t(
+        'Montant COD invalide.',
+        'مبلغ الدفع عند الاستلام غير صالح.',
+      );
+  static String get pickupConfirmedTravelFailed => _t(
+        'Retrait confirmé. Impossible de démarrer la livraison vers le client — réessayez.',
+        'تم تأكيد الاستلام. تعذّر بدء التوصيل إلى العميل — أعد المحاولة.',
+      );
+  static String get departToPickupFailed => _t(
+        'Course acceptée. Départ vers le commerçant non démarré — ouvrez la livraison.',
+        'تم قبول الطلب. لم يبدأ التوجه إلى التاجر — افتح التوصيل.',
+      );
   static String get profileVerification => _t('Vérification', 'التحقق');
   static String get profileMenuVehicle => _t('Véhicule', 'المركبة');
   static String get profileMenuDocuments => _t('Documents', 'المستندات');
@@ -931,14 +970,28 @@ class AppStrings {
   static String get vehicleTitle => _t('Véhicule', 'المركبة');
   static String get vehicleNone =>
       _t('Aucun véhicule actif.', 'لا توجد مركبة نشطة.');
-  static String get vehicleType => _t('Type', 'النوع');
-  static String get vehiclePlate => _t('Plaque', 'رقم اللوحة');
-  static String get vehicleModel => _t('Modèle', 'الطراز');
+  static String get vehicleType => _t('Type de véhicule', 'نوع المركبة');
+  static String get vehiclePlate =>
+      _t('Immatriculation', 'رقم التسجيل');
+  static String get vehicleModel =>
+      _t('Modèle / description', 'الطراز / الوصف');
   static String get vehicleColor =>
       _t('Couleur (optionnel)', 'اللون (اختياري)');
-  static String get vehicleSave => _t('Enregistrer le véhicule', 'حفظ المركبة');
+  static String get vehicleSave =>
+      _t('Enregistrer et continuer', 'حفظ والمتابعة');
   static String get vehicleSaved =>
       _t('Véhicule enregistré.', 'تم حفظ المركبة.');
+  static String get vehicleFormSubtitle => isArabic
+      ? 'اختر نوع مركبتك وأدخل بيانات التعريف المستخدمة في التحقق.'
+      : 'Choisissez le type de véhicule et renseignez les informations utilisées pour la vérification.';
+  static String get vehiclePlateHint => isArabic
+      ? 'كما هي مسجّلة — الأصفار في البداية محفوظة.'
+      : 'Telle qu’enregistrée — les zéros en tête sont conservés.';
+  static String get onboardingMoreActions =>
+      _t('Plus d’actions', 'المزيد');
+  static String onboardingStepLabel(int step, int total) => isArabic
+      ? 'الخطوة $step من $total'
+      : 'Étape $step sur $total';
   static String get vehicleApprovalLabel =>
       _t('Statut d\'approbation', 'حالة الاعتماد');
   static String get vehicleRegisteredDriver =>
@@ -1018,6 +1071,36 @@ class AppStrings {
     'اختر تاريخ انتهاء صالحًا (اليوم أو بعده).',
   );
   static String get uploadPick => _t('Choisir un fichier', 'اختيار ملف');
+  static String get uploadAddDocument =>
+      _t('Ajouter un document', 'إضافة مستند');
+  static String get uploadCaptureTitle =>
+      _t('Ajouter un document', 'إضافة مستند');
+  static String get uploadCaptureSubtitle => _t(
+        'Photo nette du document, ou fichier PDF / image.',
+        'صورة واضحة للمستند، أو ملف PDF / صورة.',
+      );
+  static String get uploadCaptureCamera =>
+      _t('Prendre une photo', 'التقاط صورة');
+  static String get uploadCaptureCameraHint => _t(
+        'Utilisez l’appareil photo du téléphone',
+        'استخدم كاميرا الهاتف',
+      );
+  static String get uploadCaptureGallery =>
+      _t('Choisir dans la galerie', 'اختيار من المعرض');
+  static String get uploadCaptureGalleryHint => _t(
+        'Image déjà enregistrée sur l’appareil',
+        'صورة محفوظة على الجهاز',
+      );
+  static String get uploadCaptureFiles =>
+      _t('Choisir un fichier', 'اختيار ملف');
+  static String get uploadCaptureFilesHint => _t(
+        'PDF, JPEG ou PNG depuis Fichiers',
+        'PDF أو JPEG أو PNG من الملفات',
+      );
+  static String get uploadCaptureHintRow => _t(
+        'Caméra · Galerie · Fichier (PDF / JPEG / PNG)',
+        'كاميرا · معرض · ملف (PDF / JPEG / PNG)',
+      );
   static String get uploadSend => _t('Envoyer', 'إرسال');
   static String get uploadFormats => _t(
     'PDF, JPEG ou PNG — 10 Mo maximum.',

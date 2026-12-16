@@ -226,6 +226,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('pickup_code_field')), '1234');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('confirm_pickup_button')));
     await tester.pumpAndSettle();
     expect(find.text('1234'), findsOneWidget);

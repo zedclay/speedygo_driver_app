@@ -56,18 +56,32 @@ class CurrentDeliveryState {
   bool get canSubmit {
     if (submitting) return false;
     final d = delivery;
-    if (d == null || !d.canConfirmPickup) return false;
-    // Empty = legacy optional body; 1–3 digits = incomplete (disabled); 4 = coded.
+    if (d == null) return false;
+    // Stage B: require a valid 4-digit merchant pickup code.
+    if (d.simplifiedStage == DriverDeliveryStage.confirmPickup) {
+      return pickupCode.length == 4 && RegExp(r'^\d{4}$').hasMatch(pickupCode);
+    }
+    if (!d.canConfirmPickup) return false;
     if (pickupCode.isEmpty) return true;
     return pickupCode.length == 4 && RegExp(r'^\d{4}$').hasMatch(pickupCode);
   }
 
-  /// CU036: whether the Driver can tap "Complete Delivery".
-  /// When [deliveryProofRequired] is true, a valid 4-digit code is required.
+  /// CU036 / Stage C: require customer delivery code (+ COD amount when due).
   bool get canCompleteDelivery {
     if (submitting) return false;
     final d = delivery;
-    if (d == null || !d.canCompleteDelivery) return false;
+    if (d == null) return false;
+    if (d.simplifiedStage == DriverDeliveryStage.completeCustomer) {
+      final proofOk =
+          deliveryCode.length == 4 && RegExp(r'^\d{4}$').hasMatch(deliveryCode);
+      if (!proofOk) return false;
+      if (d.needsCod && !codCollected) {
+        final amount = codAmountMinor;
+        if (amount == null || amount < 0) return false;
+      }
+      return true;
+    }
+    if (!d.canCompleteDelivery) return false;
     if (!d.deliveryProofRequired) return true;
     return deliveryCode.length == 4 && RegExp(r'^\d{4}$').hasMatch(deliveryCode);
   }
@@ -79,6 +93,16 @@ class CurrentDeliveryState {
     final amount = codAmountMinor;
     return amount != null && amount >= 0;
   }
+
+  bool get canRunConfirmPickupStage =>
+      !submitting &&
+      delivery?.simplifiedStage == DriverDeliveryStage.confirmPickup &&
+      canSubmit;
+
+  bool get canRunCompleteCustomerStage =>
+      !submitting &&
+      delivery?.simplifiedStage == DriverDeliveryStage.completeCustomer &&
+      canCompleteDelivery;
 
   CurrentDeliveryState copyWith({
     DeliveryLoadStatus? loadStatus,
@@ -183,13 +207,20 @@ class CurrentDeliveryController extends Notifier<CurrentDeliveryState> {
         );
         return;
       }
-      final clearCode = !delivery.canConfirmPickup || delivery.isPickedUp;
+      final clearCode = delivery.isPickedUp;
       final resetCod = delivery.deliveryStatus != previous?.deliveryStatus;
+      final expectedCod = delivery.expectedCodAmountMinor;
+      final prefill = _codInputFromExpected(expectedCod);
+      final prefillsCod = prefill != null &&
+          (resetCod || state.codAmountInput.isEmpty);
       state = state.copyWith(
         loadStatus: DeliveryLoadStatus.ready,
         delivery: delivery,
         pickupCode: clearCode ? '' : state.pickupCode,
-        codAmountInput: resetCod ? '' : state.codAmountInput,
+        codAmountInput: prefillsCod
+            ? prefill
+            : (resetCod ? '' : state.codAmountInput),
+        // Keep local collected flag across reload of same arrival status.
         codCollected: resetCod ? false : state.codCollected,
         clearError: true,
       );
@@ -482,6 +513,16 @@ class CurrentDeliveryController extends Notifier<CurrentDeliveryState> {
         break;
     }
     final position = await _location.getCurrentPosition();
+    // Nest stamps server receive time as recordedAt. Same freshness window
+    // as matching/tracking / home publisher: never republish a stale
+    // last-known fix (would renew LIVE without a real observation).
+    final measuredAt = position.measuredAt;
+    if (position.fromLastKnown && measuredAt != null) {
+      final age = DateTime.now().difference(measuredAt);
+      if (age > GeolocatorLocationSource.maxLastKnownAge) {
+        throw const DeviceLocationException(DeviceLocationFailure.timeout);
+      }
+    }
     await _availability.publishLocation(
       DriverLocationUpdate(
         latitude: position.latitude,
@@ -489,5 +530,314 @@ class CurrentDeliveryController extends Notifier<CurrentDeliveryState> {
         accuracyMeters: position.accuracyMeters,
       ),
     );
+  }
+
+  /// Stage A follow-through after offer accept: start travel when allowed.
+  Future<void> startTravelToPickupIfNeeded() async {
+    if (state.submitting) return;
+    var delivery = state.delivery;
+    if (delivery == null) {
+      await load();
+      delivery = state.delivery;
+    }
+    if (delivery == null || !delivery.canStartToPickup) return;
+
+    state = state.copyWith(
+      busyAction: DeliveryActions.startToPickup,
+      clearError: true,
+      clearSuccess: true,
+    );
+    try {
+      final updated = await _api.postAction(
+        ApiEndpoints.driverStartToPickupPath,
+      );
+      state = state.copyWith(
+        clearBusy: true,
+        delivery: updated,
+        loadStatus: DeliveryLoadStatus.ready,
+        clearError: true,
+      );
+    } on AppException catch (error) {
+      await _handleTransitionConflict(
+        error,
+        busyClear: true,
+        fallbackMessage: AppStrings.departToPickupFailed,
+      );
+    }
+  }
+
+  /// Stage B: arrive-pickup (if needed) → confirm-pickup → start-delivery.
+  /// Opening the code UI alone never consumes a proof; only this call does.
+  Future<void> confirmPickupStage() async {
+    if (!state.canRunConfirmPickupStage) return;
+    final code = state.pickupCode;
+    if (code.length != 4) return;
+
+    state = state.copyWith(
+      busyAction: DeliveryActions.confirmPickup,
+      clearError: true,
+      clearSuccess: true,
+    );
+
+    try {
+      // Travel start recovery if Stage A only partially completed.
+      await _runAllowedAction(DeliveryActions.startToPickup);
+      // Proximity-gated arrival before coded pickup.
+      await _runAllowedAction(
+        DeliveryActions.arrivePickup,
+        publishLocation: true,
+      );
+
+      var delivery = state.delivery;
+      if (delivery == null) return;
+      if (!delivery.canConfirmPickup) {
+        // Already past pickup — reconcile without claiming success falsely.
+        await load();
+        state = state.copyWith(clearBusy: true);
+        return;
+      }
+
+      final body = ConfirmPickupRequest(
+        pickupCode: code,
+        assignmentId: delivery.assignmentId,
+        assignmentVersion: delivery.assignmentVersion,
+      );
+      final picked = await _api.confirmPickup(body);
+      state = state.copyWith(
+        delivery: picked,
+        loadStatus: DeliveryLoadStatus.ready,
+        pickupCode: '',
+        clearError: true,
+      );
+
+      try {
+        await _runAllowedAction(DeliveryActions.startDelivery);
+        final after = state.delivery;
+        final travelStarted = after != null &&
+            (after.deliveryStatus == 'IN_TRANSIT' ||
+                after.deliveryStatus == 'ARRIVED_CUSTOMER' ||
+                after.deliveryStatus == 'DELIVERED');
+        state = state.copyWith(
+          clearBusy: true,
+          successMessage: AppStrings.pickedUpSuccess,
+          clearError: travelStarted,
+          errorMessage: travelStarted
+              ? null
+              : AppStrings.pickupConfirmedTravelFailed,
+          errorCode: travelStarted ? null : 'START_DELIVERY_PENDING',
+        );
+      } on AppException catch (error) {
+        // Pickup already confirmed — preserve that; do not reverse.
+        state = state.copyWith(
+          clearBusy: true,
+          errorMessage: AppStrings.pickupConfirmedTravelFailed,
+          errorCode: error.code,
+          successMessage: AppStrings.pickedUpSuccess,
+        );
+      }
+    } on DeviceLocationException catch (error) {
+      state = state.copyWith(
+        clearBusy: true,
+        errorMessage: AppStrings.locationErrorFor(error.failure.name),
+        errorCode: error.failure.name,
+      );
+    } on AppException catch (error) {
+      final codeErr = error.code;
+      // Keep entered code for invalid/expired retries; clear only on conflict.
+      final clearCode = codeErr == 'PICKUP_HANDOFF_ASSIGNMENT_CONFLICT';
+      state = state.copyWith(
+        clearBusy: true,
+        errorMessage: AppStrings.errorForCode(codeErr),
+        errorCode: codeErr,
+        pickupCode: clearCode ? '' : state.pickupCode,
+      );
+      final refresh =
+          codeErr == 'PICKUP_HANDOFF_ASSIGNMENT_CONFLICT' ||
+          codeErr == 'DRIVER_DELIVERY_ASSIGNMENT_NOT_ACTIVE' ||
+          codeErr == 'DRIVER_DELIVERY_INVALID_STATE' ||
+          codeErr == 'PICKUP_HANDOFF_INVALID_STATE';
+      if (refresh) {
+        await load();
+        state = state.copyWith(
+          errorMessage: AppStrings.errorForCode(codeErr),
+          errorCode: codeErr,
+        );
+      }
+    }
+  }
+
+  /// Stage C: arrive-customer → COD (if due) → complete-delivery with proof.
+  Future<void> completeCustomerStage() async {
+    if (!state.canRunCompleteCustomerStage) return;
+
+    state = state.copyWith(
+      busyAction: DeliveryActions.completeDelivery,
+      clearError: true,
+      clearSuccess: true,
+    );
+
+    try {
+      await _runAllowedAction(
+        DeliveryActions.arriveCustomer,
+        publishLocation: true,
+      );
+
+      final delivery = state.delivery;
+      if (delivery == null) {
+        state = state.copyWith(clearBusy: true);
+        return;
+      }
+
+      if (delivery.needsCod && !state.codCollected) {
+        final amount = state.codAmountMinor;
+        if (amount == null) {
+          state = state.copyWith(
+            clearBusy: true,
+            errorMessage: AppStrings.codInvalidAmount,
+          );
+          return;
+        }
+        try {
+          // Same-amount replay is server-idempotent (returns success).
+          // Conflicting amount → DRIVER_COD_COLLECTION_ALREADY_EXISTS (hard fail).
+          await _api.collectCod(amount);
+          state = state.copyWith(codCollected: true, clearError: true);
+        } on AppException catch (error) {
+          state = state.copyWith(
+            clearBusy: true,
+            errorMessage: error.message,
+            errorCode: error.code,
+          );
+          return;
+        }
+      }
+
+      var current = state.delivery;
+      if (current == null) {
+        state = state.copyWith(clearBusy: true);
+        return;
+      }
+      if (!current.canCompleteDelivery) {
+        await load();
+        current = state.delivery;
+        if (current == null || !current.canCompleteDelivery) {
+          state = state.copyWith(
+            clearBusy: true,
+            errorMessage: state.codCollected
+                ? AppStrings.codAlreadyCollectedHint
+                : state.errorMessage,
+          );
+          return;
+        }
+      }
+
+      final proof = state.deliveryCode;
+      final CompleteDeliveryRequest? body;
+      if (proof.length == 4) {
+        body = CompleteDeliveryRequest(
+          deliveryCode: proof,
+          assignmentId: current.assignmentId,
+          assignmentVersion: current.assignmentVersion,
+        );
+      } else if (current.deliveryProofRequired) {
+        state = state.copyWith(clearBusy: true);
+        return;
+      } else {
+        body = null;
+      }
+
+      final updated = await _api.completeDelivery(body);
+      state = state.copyWith(
+        clearBusy: true,
+        delivery: updated,
+        loadStatus: DeliveryLoadStatus.ready,
+        successMessage:
+            updated.isDelivered ? AppStrings.deliveredSuccess : null,
+        clearError: true,
+        clearDeliveryCode: true,
+      );
+    } on DeviceLocationException catch (error) {
+      state = state.copyWith(
+        clearBusy: true,
+        errorMessage: AppStrings.locationErrorFor(error.failure.name),
+        errorCode: error.failure.name,
+      );
+    } on AppException catch (error) {
+      final code = error.code;
+      final clearCode =
+          code == 'DELIVERY_PROOF_CODE_INVALID' ||
+          code == 'DELIVERY_PROOF_EXPIRED' ||
+          code == 'DELIVERY_PROOF_ASSIGNMENT_CONFLICT';
+      // COD already committed must not be reversed on complete failure.
+      state = state.copyWith(
+        clearBusy: true,
+        errorMessage: AppStrings.errorForCode(code),
+        errorCode: code,
+        clearDeliveryCode: clearCode,
+        successMessage: state.codCollected
+            ? AppStrings.codAlreadyCollectedHint
+            : null,
+      );
+      if (code == 'DELIVERY_PROOF_REQUIRED') {
+        await load();
+        state = state.copyWith(
+          errorMessage: AppStrings.errorForCode(code),
+          errorCode: code,
+          codCollected: state.codCollected,
+        );
+      }
+    }
+  }
+
+  Future<void> _runAllowedAction(
+    String action, {
+    bool publishLocation = false,
+  }) async {
+    final delivery = state.delivery;
+    if (delivery == null || !delivery.allowedActions.contains(action)) {
+      return;
+    }
+    final path = pathForAction(action);
+    if (path == null) return;
+    if (publishLocation || DeliveryActions.locationGated.contains(action)) {
+      await _publishFreshLocation();
+    }
+    final updated = await _api.postAction(path);
+    state = state.copyWith(
+      delivery: updated,
+      loadStatus: DeliveryLoadStatus.ready,
+      clearError: true,
+    );
+  }
+
+  Future<void> _handleTransitionConflict(
+    AppException error, {
+    required bool busyClear,
+    String? fallbackMessage,
+  }) async {
+    final code = error.code;
+    // 409 is not automatically success — reconcile then decide.
+    await load();
+    final after = state.delivery;
+    final progressed = after != null &&
+        after.deliveryStatus != 'DRIVER_ASSIGNED';
+    state = state.copyWith(
+      clearBusy: busyClear,
+      errorMessage: progressed
+          ? null
+          : (fallbackMessage ?? error.message),
+      errorCode: progressed ? null : code,
+      clearError: progressed,
+    );
+  }
+
+  static String? _codInputFromExpected(String? expected) {
+    if (expected == null || expected.isEmpty) return null;
+    if (expected.contains('.')) {
+      return sanitizeDzdInput(expected);
+    }
+    final cents = int.tryParse(expected);
+    if (cents == null) return null;
+    return sanitizeDzdInput(formatCentimesAsDzdV2(cents));
   }
 }

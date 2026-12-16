@@ -8,6 +8,7 @@ import 'package:speedygo_driver_app/core/design_system/driver_tokens.dart';
 import 'package:speedygo_driver_app/core/design_system/status_badge.dart';
 import 'package:speedygo_driver_app/features/onboarding/application/onboarding_controller.dart';
 import 'package:speedygo_driver_app/features/onboarding/application/onboarding_flow.dart';
+import 'package:speedygo_driver_app/features/onboarding/data/document_source.dart';
 import 'package:speedygo_driver_app/features/onboarding/presentation/onboarding_scaffold.dart';
 import 'package:speedygo_driver_app/features/profile/data/driver_profile_api.dart';
 
@@ -76,11 +77,14 @@ class _OnboardingDocumentScreenState
       return;
     }
     setState(() => _expiryError = null);
+    final source = await showDocumentCaptureSheet(context);
+    if (source == null || !mounted) return;
     await ref
         .read(onboardingControllerProvider.notifier)
         .uploadDocument(
           widget.type,
           expiryDate: expiry.isEmpty ? null : expiry,
+          source: source,
         );
   }
 
@@ -148,12 +152,19 @@ class _OnboardingDocumentScreenState
           const SizedBox(height: DriverTokens.spaceMd),
           SizedBox(
             height: DriverTokens.touchTarget,
-            child: OutlinedButton.icon(
+            child: FilledButton.icon(
               key: const Key('onboarding_upload_button'),
               onPressed: state.busy ? null : _upload,
-              icon: const Icon(Icons.upload_file),
-              label: Text(AppStrings.uploadPick),
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: Text(AppStrings.uploadAddDocument),
             ),
+          ),
+          const SizedBox(height: DriverTokens.spaceSm),
+          Text(
+            AppStrings.uploadCaptureHintRow,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: DriverTokens.textSecondary,
+                ),
           ),
           const SizedBox(height: DriverTokens.spaceSm),
           Text(

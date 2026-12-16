@@ -80,6 +80,22 @@ class GeolocatorLocationSource implements DeviceLocationSource {
   /// not renew LIVE freshness (REALTIME_TRACKING.md).
   static const maxLastKnownAge = Duration(seconds: 45);
 
+  /// Returns [candidate] only when it is a last-known fix still inside
+  /// [maxAge]; otherwise null. Fresh (non-last-known) fixes are unchanged.
+  @visibleForTesting
+  static DevicePosition? acceptLastKnownIfFresh(
+    DevicePosition candidate, {
+    DateTime? now,
+    Duration maxAge = maxLastKnownAge,
+  }) {
+    if (!candidate.fromLastKnown) return candidate;
+    final measuredAt = candidate.measuredAt;
+    if (measuredAt == null) return null;
+    final age = (now ?? DateTime.now()).difference(measuredAt);
+    if (age > maxAge) return null;
+    return candidate;
+  }
+
   @override
   Future<bool> isLocationServiceEnabled() =>
       Geolocator.isLocationServiceEnabled();
@@ -98,16 +114,14 @@ class GeolocatorLocationSource implements DeviceLocationSource {
   Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
 
   DevicePosition? _fromLastKnown(Position last) {
-    final age = DateTime.now().difference(last.timestamp);
-    if (age > maxLastKnownAge) {
-      return null;
-    }
-    return DevicePosition(
-      latitude: last.latitude,
-      longitude: last.longitude,
-      accuracyMeters: last.accuracy.isFinite ? last.accuracy : null,
-      measuredAt: last.timestamp,
-      fromLastKnown: true,
+    return acceptLastKnownIfFresh(
+      DevicePosition(
+        latitude: last.latitude,
+        longitude: last.longitude,
+        accuracyMeters: last.accuracy.isFinite ? last.accuracy : null,
+        measuredAt: last.timestamp,
+        fromLastKnown: true,
+      ),
     );
   }
 
@@ -304,12 +318,26 @@ class FakeDeviceLocationSource implements DeviceLocationSource {
     this.permission = LocationPermission.whileInUse,
     this.position,
     this.failure,
+    this.lastKnown,
+    this.currentTimesOut = false,
+    this.now,
   });
 
   bool serviceEnabled;
   LocationPermission permission;
   DevicePosition? position;
   DeviceLocationFailure? failure;
+
+  /// Optional last-known cache used only when [currentTimesOut] is true,
+  /// matching [GeolocatorLocationSource] timeout → last-known freshness.
+  DevicePosition? lastKnown;
+
+  /// When true, [getCurrentPosition] skips [position] and applies the same
+  /// last-known freshness window as production.
+  bool currentTimesOut;
+
+  /// Injectable clock for freshness tests.
+  DateTime Function()? now;
 
   /// When set, [requestPermission] assigns this value to [permission] first.
   LocationPermission? grantOnRequest;
@@ -365,11 +393,34 @@ class FakeDeviceLocationSource implements DeviceLocationSource {
     if (failure != null) {
       throw DeviceLocationException(failure!);
     }
-    final value = position;
-    if (value == null) {
-      throw const DeviceLocationException(DeviceLocationFailure.unavailable);
+    if (currentTimesOut) {
+      final cached = lastKnown;
+      if (cached != null) {
+        final accepted = GeolocatorLocationSource.acceptLastKnownIfFresh(
+          cached.fromLastKnown
+              ? cached
+              : DevicePosition(
+                  latitude: cached.latitude,
+                  longitude: cached.longitude,
+                  accuracyMeters: cached.accuracyMeters,
+                  measuredAt: cached.measuredAt,
+                  fromLastKnown: true,
+                ),
+          now: now?.call(),
+        );
+        if (accepted != null) return accepted;
+      }
+      throw const DeviceLocationException(DeviceLocationFailure.timeout);
     }
-    return value;
+    final value = position;
+    if (value != null) return value;
+    // Default fix for permission-granted tests that omit an explicit position.
+    // Production always has a real GPS/network fix or throws via [failure].
+    return const DevicePosition(
+      latitude: 36.7538,
+      longitude: 3.0588,
+      accuracyMeters: 12,
+    );
   }
 
   @override

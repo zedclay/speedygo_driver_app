@@ -155,6 +155,7 @@ void main() {
       delivery.confirmHandler = (_) async =>
           _delivery('PICKED_UP', ['start-delivery']);
       await controller().load();
+      controller().updatePickupCode('1234');
       await controller().performAction(DeliveryActions.confirmPickup);
       expect(delivery.confirmCount, 1);
       expect(delivery.actionCount, 0);
@@ -269,28 +270,42 @@ void main() {
       );
     }
 
-    testWidgets('PICKED_UP shows start-delivery as the sticky action', (
+    testWidgets('PICKED_UP shows Stage C complete button and delivery code', (
       tester,
     ) async {
       delivery.current = _delivery('PICKED_UP', ['start-delivery']);
       await tester.pumpWidget(harness(tester));
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const Key('delivery_action_start-delivery')),
+        find.byKey(const Key('complete_delivery_button')),
         findsOneWidget,
       );
       expect(find.byKey(const Key('pickup_code_field')), findsNothing);
-      expect(find.byKey(const Key('cod_card')), findsNothing);
+      expect(find.text(AppStrings.completeDeliveryStage), findsOneWidget);
       // Provider-neutral nav card is honest: no address/maps from the server.
       expect(find.byKey(const Key('nav_unavailable')), findsOneWidget);
       expect(find.text(AppStrings.navUnavailable), findsOneWidget);
     });
 
-    testWidgets('ARRIVED_CUSTOMER shows COD form and complete action', (
+    testWidgets('ARRIVED_CUSTOMER shows Stage C with delivery code field', (
       tester,
     ) async {
-      delivery.current = _delivery('ARRIVED_CUSTOMER', ['complete-delivery']);
-      delivery.actionHandler = (_) async => _delivery('DELIVERED', const []);
+      delivery.current = DriverCurrentDelivery(
+        assignmentId: 'asg-1',
+        assignmentVersion: 1,
+        deliveryId: 'del-1',
+        orderId: 'ord-1',
+        deliveryStatus: 'ARRIVED_CUSTOMER',
+        orderStatus: 'ACTIVE',
+        fulfillmentStatus: 'READY',
+        assignmentStatus: 'ACCEPTED',
+        allowedActions: const ['complete-delivery'],
+        pickedUpAt: '2026-10-09T11:00:00.000Z',
+        arrivedCustomerAt: '2026-10-09T12:00:00.000Z',
+        deliveredAt: null,
+        expectedCodAmountMinor: '12.00',
+        deliveryProofRequired: true,
+      );
       await tester.pumpWidget(harness(tester));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('cod_card')), findsOneWidget);
@@ -298,42 +313,28 @@ void main() {
         find.byKey(const Key('complete_delivery_button')),
         findsOneWidget,
       );
-      final collect = tester.widget<OutlinedButton>(
-        find.byKey(const Key('cod_collect_button')),
-      );
-      expect(collect.onPressed, isNull);
-
-      // Drivers enter DZD; 12.00 DA → amountMinor 1200 for the existing API.
-      await tester.enterText(find.byKey(const Key('cod_amount_field')), '12');
-      await tester.pump();
-      await tester.ensureVisible(find.byKey(const Key('cod_collect_button')));
-      // Live regression: collect must sit above the sticky complete bar.
-      final collectTop = tester
-          .getTopLeft(find.byKey(const Key('cod_collect_button')))
-          .dy;
-      final stickyTop = tester
-          .getTopLeft(find.byKey(const Key('complete_delivery_button')))
-          .dy;
-      expect(collectTop, lessThan(stickyTop));
-      await tester.tap(find.byKey(const Key('cod_collect_button')));
-      await tester.pumpAndSettle();
-      expect(delivery.lastCollectedAmountMinor, 1200);
-      expect(find.text(AppStrings.codCollectedSuccess), findsOneWidget);
+      expect(find.byKey(const Key('delivery_code_field')), findsOneWidget);
 
       delivery.completeDeliveryHandler = (_) async =>
           _delivery('DELIVERED', const []);
+      delivery.collectCodHandler = (_) async {};
+      await tester.enterText(
+        find.byKey(const Key('delivery_code_field')),
+        '1234',
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('complete_delivery_button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('delivered_banner')), findsOneWidget);
       expect(find.byKey(const Key('delivery_done_back')), findsOneWidget);
-      expect(find.byKey(const Key('cod_card')), findsNothing);
     });
 
-    testWidgets('no allowed action means no sticky bar', (tester) async {
-      delivery.current = _delivery('IN_TRANSIT', const []);
+    testWidgets('DELIVERED has no primary sticky action', (tester) async {
+      delivery.current = _delivery('DELIVERED', const []);
       await tester.pumpWidget(harness(tester));
       await tester.pumpAndSettle();
-      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byKey(const Key('complete_delivery_button')), findsNothing);
+      expect(find.byKey(const Key('confirm_pickup_button')), findsNothing);
     });
   });
 }
