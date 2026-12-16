@@ -901,7 +901,37 @@ class AppStrings {
       _t('Itinéraire de la course', 'مسار الرحلة');
 
   static String get offerAcceptCta =>
-      _t('Accepter la course', 'قبول الرحلة');
+      _t('Accepter et partir', 'قبول والانطلاق');
+  static String get offerAcceptAndDepart =>
+      _t('Accepter et partir', 'قبول والانطلاق');
+  static String get confirmPickupStage =>
+      _t('Confirmer le retrait', 'تأكيد الاستلام');
+  static String get confirmPickupStageBusy =>
+      _t('Confirmation du retrait…', 'جاري تأكيد الاستلام…');
+  static String get completeDeliveryStage =>
+      _t('Terminer la livraison', 'إنهاء التوصيل');
+  static String get completeDeliveryStageBusy =>
+      _t('Finalisation…', 'جاري الإنهاء…');
+  static String completeCodFinish(String amountLabel) => _t(
+        'J’ai reçu $amountLabel — Terminer',
+        'استلمت $amountLabel — إنهاء',
+      );
+  static String get codAlreadyCollectedHint => _t(
+        'Encaissement COD déjà enregistré. Terminez la livraison.',
+        'تم تسجيل تحصيل الدفع عند الاستلام. أنهِ التوصيل.',
+      );
+  static String get codInvalidAmount => _t(
+        'Montant COD invalide.',
+        'مبلغ الدفع عند الاستلام غير صالح.',
+      );
+  static String get pickupConfirmedTravelFailed => _t(
+        'Retrait confirmé. Impossible de démarrer la livraison vers le client — réessayez.',
+        'تم تأكيد الاستلام. تعذّر بدء التوصيل إلى العميل — أعد المحاولة.',
+      );
+  static String get departToPickupFailed => _t(
+        'Course acceptée. Départ vers le commerçant non démarré — ouvrez la livraison.',
+        'تم قبول الطلب. لم يبدأ التوجه إلى التاجر — افتح التوصيل.',
+      );
   static String get profileVerification => _t('Vérification', 'التحقق');
   static String get profileMenuVehicle => _t('Véhicule', 'المركبة');
   static String get profileMenuDocuments => _t('Documents', 'المستندات');

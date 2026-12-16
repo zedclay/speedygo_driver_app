@@ -1,0 +1,261 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:speedygo_driver_app/core/constants/app_strings.dart';
+import 'package:speedygo_driver_app/core/errors/app_exception.dart';
+import 'package:speedygo_driver_app/core/storage/session_store.dart';
+import 'package:speedygo_driver_app/features/auth/application/auth_infrastructure.dart';
+import 'package:speedygo_driver_app/features/availability/application/availability_providers.dart';
+import 'package:speedygo_driver_app/features/availability/data/availability_api.dart';
+import 'package:speedygo_driver_app/features/availability/data/device_location.dart';
+import 'package:speedygo_driver_app/features/delivery/application/current_delivery_controller.dart';
+import 'package:speedygo_driver_app/features/delivery/data/delivery_api.dart';
+import 'package:speedygo_driver_app/features/delivery/data/delivery_models.dart';
+
+DriverCurrentDelivery _delivery({
+  String status = 'AT_PICKUP',
+  List<String> actions = const ['confirm-pickup'],
+  String? expectedCod,
+  bool proofRequired = true,
+  int version = 1,
+}) {
+  return DriverCurrentDelivery(
+    assignmentId: 'asg-1',
+    assignmentVersion: version,
+    deliveryId: 'del-1',
+    orderId: 'ord-1',
+    deliveryStatus: status,
+    orderStatus: 'ACTIVE',
+    fulfillmentStatus: 'READY',
+    assignmentStatus: 'ACCEPTED',
+    allowedActions: actions,
+    pickedUpAt: status == 'PICKED_UP' ||
+            status == 'IN_TRANSIT' ||
+            status == 'ARRIVED_CUSTOMER' ||
+            status == 'DELIVERED'
+        ? '2026-10-04T12:00:00.000Z'
+        : null,
+    arrivedCustomerAt:
+        status == 'ARRIVED_CUSTOMER' || status == 'DELIVERED'
+            ? '2026-10-04T12:30:00.000Z'
+            : null,
+    deliveredAt: status == 'DELIVERED' ? '2026-10-04T12:45:00.000Z' : null,
+    expectedCodAmountMinor: expectedCod,
+    deliveryProofRequired: proofRequired,
+  );
+}
+
+void main() {
+  late FakeDeliveryClient fake;
+  late FakeAvailabilityClient availability;
+  late FakeDeviceLocationSource location;
+  late ProviderContainer container;
+
+  setUp(() {
+    fake = FakeDeliveryClient();
+    availability = FakeAvailabilityClient();
+    location = FakeDeviceLocationSource(
+      position: const DevicePosition(latitude: 36.75, longitude: 3.06),
+    );
+    container = ProviderContainer(
+      overrides: [
+        deliveryClientProvider.overrideWithValue(fake),
+        availabilityClientProvider.overrideWithValue(availability),
+        deviceLocationSourceProvider.overrideWithValue(location),
+        sessionStoreProvider.overrideWithValue(MemorySessionStore()),
+      ],
+    );
+  });
+
+  tearDown(() => container.dispose());
+
+  CurrentDeliveryController ctl() =>
+      container.read(currentDeliveryControllerProvider.notifier);
+  CurrentDeliveryState st() =>
+      container.read(currentDeliveryControllerProvider);
+
+  test('invalid pickup code keeps value for retry', () async {
+    fake.current = _delivery();
+    fake.confirmHandler = (_) async {
+      throw const ApiException(
+        'bad',
+        code: 'PICKUP_HANDOFF_CODE_INVALID',
+        statusCode: 409,
+      );
+    };
+    await ctl().load();
+    ctl().updatePickupCode('1111');
+    await ctl().confirmPickupStage();
+    expect(st().pickupCode, '1111');
+    expect(st().errorCode, 'PICKUP_HANDOFF_CODE_INVALID');
+    expect(st().delivery?.deliveryStatus, 'AT_PICKUP');
+
+    fake.confirmHandler = (_) async {
+      return _delivery(
+        status: 'PICKED_UP',
+        actions: const ['start-delivery'],
+      );
+    };
+    fake.actionHandler = (path) async {
+      expect(path.contains('start-delivery'), isTrue);
+      return _delivery(
+        status: 'IN_TRANSIT',
+        actions: const ['arrive-customer'],
+      );
+    };
+    await ctl().confirmPickupStage();
+    expect(st().delivery?.deliveryStatus, 'IN_TRANSIT');
+    expect(fake.confirmCount, 2);
+  });
+
+  test('pickup succeeds but start-delivery failure keeps PICKED_UP', () async {
+    fake.current = _delivery();
+    fake.confirmHandler = (_) async {
+      return _delivery(
+        status: 'PICKED_UP',
+        actions: const ['start-delivery'],
+      );
+    };
+    fake.actionHandler = (_) async {
+      throw const ApiException(
+        'fail',
+        code: 'DRIVER_DELIVERY_INVALID_STATE',
+        statusCode: 409,
+      );
+    };
+    await ctl().load();
+    ctl().updatePickupCode('4242');
+    await ctl().confirmPickupStage();
+    expect(st().delivery?.deliveryStatus, 'PICKED_UP');
+    expect(st().errorMessage, AppStrings.pickupConfirmedTravelFailed);
+    expect(st().successMessage, AppStrings.pickedUpSuccess);
+  });
+
+  test('COD success then complete failure preserves collection', () async {
+    fake.current = _delivery(
+      status: 'IN_TRANSIT',
+      actions: const ['arrive-customer'],
+      expectedCod: '1500.00',
+    );
+    var collectCalls = 0;
+    fake.actionHandler = (path) async {
+      if (path.contains('arrive-customer')) {
+        return _delivery(
+          status: 'ARRIVED_CUSTOMER',
+          actions: const ['complete-delivery'],
+          expectedCod: '1500.00',
+        );
+      }
+      throw StateError(path);
+    };
+    fake.collectCodHandler = (_) async {
+      collectCalls += 1;
+    };
+    fake.completeDeliveryHandler = (_) async {
+      throw const ApiException(
+        'bad proof',
+        code: 'DELIVERY_PROOF_CODE_INVALID',
+        statusCode: 409,
+      );
+    };
+
+    await ctl().load();
+    ctl().updateDeliveryCode('9999');
+    await ctl().completeCustomerStage();
+    expect(collectCalls, 1);
+    expect(st().codCollected, isTrue);
+    expect(st().delivery?.isDelivered, isFalse);
+    expect(st().errorCode, 'DELIVERY_PROOF_CODE_INVALID');
+
+    // Retry complete without re-collecting.
+    fake.completeDeliveryHandler = (_) async {
+      return _delivery(
+        status: 'DELIVERED',
+        actions: const [],
+        expectedCod: '1500.00',
+      );
+    };
+    ctl().updateDeliveryCode('1234');
+    await ctl().completeCustomerStage();
+    expect(collectCalls, 1);
+    expect(st().delivery?.isDelivered, isTrue);
+  });
+
+  test('reopening Stage C after COD keeps collected and finishes', () async {
+    fake.current = _delivery(
+      status: 'ARRIVED_CUSTOMER',
+      actions: const ['complete-delivery'],
+      expectedCod: '2000.00',
+    );
+    var collectCalls = 0;
+    fake.collectCodHandler = (_) async {
+      collectCalls += 1;
+    };
+    // First attempt: COD ok, proof invalid.
+    fake.completeDeliveryHandler = (_) async {
+      throw const ApiException(
+        'bad',
+        code: 'DELIVERY_PROOF_CODE_INVALID',
+        statusCode: 409,
+      );
+    };
+    await ctl().load();
+    ctl().updateDeliveryCode('0000');
+    await ctl().completeCustomerStage();
+    expect(collectCalls, 1);
+    expect(st().codCollected, isTrue);
+
+    fake.completeDeliveryHandler = (_) async {
+      return _delivery(status: 'DELIVERED', actions: const []);
+    };
+    ctl().updateDeliveryCode('5555');
+    await ctl().completeCustomerStage();
+    expect(collectCalls, 1);
+    expect(st().delivery?.isDelivered, isTrue);
+  });
+
+  test('non-COD path completes without collect', () async {
+    fake.current = _delivery(
+      status: 'IN_TRANSIT',
+      actions: const ['arrive-customer'],
+    );
+    fake.actionHandler = (_) async {
+      return _delivery(
+        status: 'ARRIVED_CUSTOMER',
+        actions: const ['complete-delivery'],
+      );
+    };
+    fake.completeDeliveryHandler = (_) async {
+      return _delivery(status: 'DELIVERED', actions: const []);
+    };
+    await ctl().load();
+    ctl().updateDeliveryCode('7777');
+    await ctl().completeCustomerStage();
+    expect(fake.collectCodCount, 0);
+    expect(st().delivery?.isDelivered, isTrue);
+  });
+
+  test('double tap on confirmPickupStage is ignored while busy', () async {
+    fake.current = _delivery();
+    var confirms = 0;
+    fake.confirmHandler = (_) async {
+      confirms += 1;
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      return _delivery(
+        status: 'PICKED_UP',
+        actions: const ['start-delivery'],
+      );
+    };
+    fake.actionHandler = (_) async {
+      return _delivery(
+        status: 'IN_TRANSIT',
+        actions: const ['arrive-customer'],
+      );
+    };
+    await ctl().load();
+    ctl().updatePickupCode('1212');
+    final first = ctl().confirmPickupStage();
+    final second = ctl().confirmPickupStage();
+    await Future.wait([first, second]);
+    expect(confirms, 1);
+  });
+}

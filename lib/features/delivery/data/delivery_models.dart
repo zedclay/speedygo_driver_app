@@ -151,6 +151,17 @@ class DriverCurrentDelivery {
     return null;
   }
 
+  /// Simplified UX stage (not a server enum).
+  /// Offer accept+depart is handled on the home offer card.
+  DriverDeliveryStage? get simplifiedStage {
+    if (isDelivered) return null;
+    if (!isPickedUp) return DriverDeliveryStage.confirmPickup;
+    return DriverDeliveryStage.completeCustomer;
+  }
+
+  bool get needsCod =>
+      expectedCodAmountMinor != null && expectedCodAmountMinor!.isNotEmpty;
+
   factory DriverCurrentDelivery.fromJson(Map<String, dynamic> json) {
     final actions = json['allowedActions'];
     return DriverCurrentDelivery(
@@ -184,6 +195,15 @@ class DriverCurrentDelivery {
       deliveryProofRequired: json['deliveryProofRequired'] == true,
     );
   }
+}
+
+/// Client UX stages for the simplified driver journey.
+enum DriverDeliveryStage {
+  /// Enter merchant pickup code; orchestrate arrive → confirm → start-delivery.
+  confirmPickup,
+
+  /// Enter customer delivery code (+ COD when due); orchestrate arrive → collect → complete.
+  completeCustomer,
 }
 
 double? _optionalJsonDouble(Object? value) {

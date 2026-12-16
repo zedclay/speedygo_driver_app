@@ -395,6 +395,12 @@ class DriverHomeController extends Notifier<DriverHomeState> {
   }
 
   Future<void> acceptOffer() async {
+    await acceptAndDepart();
+  }
+
+  /// Stage A: accept the offer, then start travel-to-pickup when permitted.
+  /// Does not auto-launch an external navigation app.
+  Future<void> acceptAndDepart() async {
     final offer = state.offer;
     if (offer == null || state.offerActionBusy || state.offerExpiredLocally) {
       return;
@@ -422,10 +428,41 @@ class DriverHomeController extends Notifier<DriverHomeState> {
         clearError: true,
       );
       _stopOfferPolling();
-      // Refresh delivery cache for the existing screen.
-      await ref.read(currentDeliveryControllerProvider.notifier).load();
+      final deliveryCtl =
+          ref.read(currentDeliveryControllerProvider.notifier);
+      await deliveryCtl.load();
+      if (_disposed) return;
+      await deliveryCtl.startTravelToPickupIfNeeded();
+      if (_disposed) return;
+      final delivery = ref.read(currentDeliveryControllerProvider).delivery;
+      if (delivery != null &&
+          delivery.deliveryStatus == 'DRIVER_ASSIGNED' &&
+          delivery.canStartToPickup) {
+        state = state.copyWith(
+          errorMessage: AppStrings.departToPickupFailed,
+          errorCode: 'START_TO_PICKUP_PENDING',
+        );
+      }
     } on AppException catch (error) {
       if (_disposed) return;
+      // Uncertain accept: reconcile against current delivery / me.
+      await ref.read(currentDeliveryControllerProvider.notifier).load();
+      if (_disposed) return;
+      final delivery = ref.read(currentDeliveryControllerProvider).delivery;
+      if (delivery != null && delivery.assignmentStatus == 'ACCEPTED') {
+        state = state.copyWith(
+          offerActionBusy: false,
+          clearOffer: true,
+          hasActiveDelivery: true,
+          acceptedNavigationPending: true,
+          clearError: true,
+        );
+        _stopOfferPolling();
+        await ref
+            .read(currentDeliveryControllerProvider.notifier)
+            .startTravelToPickupIfNeeded();
+        return;
+      }
       state = state.copyWith(
         offerActionBusy: false,
         errorMessage: error.message,

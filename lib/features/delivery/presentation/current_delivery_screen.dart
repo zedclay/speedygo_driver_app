@@ -73,18 +73,16 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final delivery = state.delivery;
-    final showPickupUi = delivery?.canConfirmPickup == true;
-    final stickyAction = (delivery != null && !delivery.isDelivered)
-        ? delivery.primaryAction
-        : null;
-    final showCod =
-        delivery != null && delivery.canCollectCod && !delivery.isDelivered;
-    // CU036: show PIN input when server flags deliveryProofRequired for the
-    // complete-delivery step (and delivery is not yet completed).
-    final showDeliveryProofUi =
+    final stage = delivery?.simplifiedStage;
+    final showPickupUi = stage == DriverDeliveryStage.confirmPickup;
+    final showCod = stage == DriverDeliveryStage.completeCustomer &&
         delivery != null &&
-        delivery.deliveryProofRequired &&
-        delivery.canCompleteDelivery &&
+        delivery.needsCod &&
+        !delivery.isDelivered;
+    // CU036: show PIN when server requires proof, or whenever completing.
+    final showDeliveryProofUi =
+        stage == DriverDeliveryStage.completeCustomer &&
+        delivery != null &&
         !delivery.isDelivered;
 
     if (delivery == null ||
@@ -221,29 +219,36 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
             ],
             if (showCod) ...[
               const SizedBox(height: DriverTokens.spaceLg),
-              DeliveryCodCard(
-                amountInput: state.codAmountInput,
-                collected: state.codCollected,
-                busy: state.codBusy,
-                canSubmit: state.canCollectCod,
-                invalidAmount: state.hasInvalidCodAmount,
-                expectedAmountLabel: delivery.expectedCodAmountMinor == null
-                    ? null
-                    : AppStrings.codExpectedAmount(
-                        AppStrings.formatMinorUnits(
-                          delivery.expectedCodAmountMinor!,
+              if (state.codCollected)
+                Padding(
+                  key: const Key('cod_already_collected_hint'),
+                  padding: const EdgeInsets.only(bottom: DriverTokens.spaceMd),
+                  child: Text(
+                    AppStrings.codAlreadyCollectedHint,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: DriverTokens.textSecondary,
+                    ),
+                  ),
+                )
+              else
+                DeliveryCodCard(
+                  amountInput: state.codAmountInput,
+                  collected: state.codCollected,
+                  busy: state.codBusy || state.submitting,
+                  canSubmit: false,
+                  invalidAmount: state.hasInvalidCodAmount,
+                  expectedAmountLabel: delivery.expectedCodAmountMinor == null
+                      ? null
+                      : AppStrings.codExpectedAmount(
+                          AppStrings.formatMinorUnits(
+                            delivery.expectedCodAmountMinor!,
+                          ),
                         ),
-                      ),
-                onChanged: controller.updateCodAmount,
-                onSubmit: () {
-                  final amount = state.codAmountMinor;
-                  if (amount != null) {
-                    controller.collectCod(amount);
-                  }
-                },
-              ),
+                  onChanged: controller.updateCodAmount,
+                  onSubmit: () {},
+                ),
             ],
-            // CU036 — delivery proof code input (shown when server requires it)
+            // CU036 — delivery proof code (Stage C)
             if (showDeliveryProofUi) ...[
               const SizedBox(height: DriverTokens.spaceLg),
               DeliveryCodeInput(
@@ -284,20 +289,34 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
     }
 
     Widget primaryButton() {
-      if (stickyAction == null) return const SizedBox.shrink();
+      if (stage == null) return const SizedBox.shrink();
 
-      VoidCallback? resolveOnPressed() {
-        if (state.submitting) return null;
-        if (stickyAction == DeliveryActions.confirmPickup) {
-          return state.canSubmit ? () => controller.confirmPickup() : null;
+      final isPickup = stage == DriverDeliveryStage.confirmPickup;
+      VoidCallback? onPressed;
+      if (!state.submitting) {
+        if (isPickup && state.canRunConfirmPickupStage) {
+          onPressed = () => controller.confirmPickupStage();
+        } else if (!isPickup && state.canRunCompleteCustomerStage) {
+          onPressed = () => controller.completeCustomerStage();
         }
-        if (stickyAction == DeliveryActions.completeDelivery) {
-          // CU036: when proof required, gate on canCompleteDelivery.
-          return state.canCompleteDelivery
-              ? () => controller.completeDelivery()
-              : null;
-        }
-        return () => controller.performAction(stickyAction);
+      }
+
+      final String label;
+      if (state.submitting) {
+        label = isPickup
+            ? AppStrings.confirmPickupStageBusy
+            : AppStrings.completeDeliveryStageBusy;
+      } else if (isPickup) {
+        label = AppStrings.confirmPickupStage;
+      } else if (delivery.needsCod && !state.codCollected) {
+        final amount = delivery.expectedCodAmountMinor;
+        label = amount == null
+            ? AppStrings.completeDeliveryStage
+            : AppStrings.completeCodFinish(
+                AppStrings.formatMinorUnits(amount),
+              );
+      } else {
+        label = AppStrings.completeDeliveryStage;
       }
 
       return _StickyBar(
@@ -305,17 +324,12 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
         child: SizedBox(
           height: DriverTokens.actionHeight,
           child: FilledButton.icon(
-            key: stickyAction == DeliveryActions.confirmPickup
+            key: isPickup
                 ? const Key('confirm_pickup_button')
-                : stickyAction == DeliveryActions.completeDelivery
-                ? const Key('complete_delivery_button')
-                : Key('delivery_action_$stickyAction'),
-            onPressed: resolveOnPressed(),
+                : const Key('complete_delivery_button'),
+            onPressed: onPressed,
             icon: Icon(
-              stickyAction == DeliveryActions.arrivePickup ||
-                      stickyAction == DeliveryActions.arriveCustomer
-                  ? Icons.location_on
-                  : Icons.check_circle_outline,
+              isPickup ? Icons.storefront_outlined : Icons.check_circle_outline,
             ),
             label: state.submitting
                 ? const SizedBox(
@@ -323,7 +337,7 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
                     height: 22,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : Text(AppStrings.deliveryActionLabel(stickyAction)),
+                : Text(label),
           ),
         ),
       );
