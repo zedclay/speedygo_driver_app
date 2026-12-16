@@ -159,7 +159,88 @@ class FakeDeliveryClient implements DeliveryClient {
     if (actionHandler != null) {
       return actionHandler!(path);
     }
-    throw StateError('actionHandler not set');
+    // Default ladder for Stage A/B tests that omit an explicit handler.
+    final cur = current;
+    if (cur == null) {
+      throw StateError('actionHandler not set');
+    }
+    if (path.contains('start-to-pickup')) {
+      current = DriverCurrentDelivery(
+        assignmentId: cur.assignmentId,
+        assignmentVersion: cur.assignmentVersion,
+        deliveryId: cur.deliveryId,
+        orderId: cur.orderId,
+        deliveryStatus: 'TO_PICKUP',
+        orderStatus: cur.orderStatus,
+        fulfillmentStatus: cur.fulfillmentStatus,
+        assignmentStatus: cur.assignmentStatus,
+        allowedActions: const ['arrive-pickup'],
+        pickedUpAt: cur.pickedUpAt,
+        arrivedCustomerAt: cur.arrivedCustomerAt,
+        deliveredAt: cur.deliveredAt,
+        expectedCodAmountMinor: cur.expectedCodAmountMinor,
+        deliveryProofRequired: cur.deliveryProofRequired,
+      );
+      return current!;
+    }
+    if (path.contains('arrive-pickup')) {
+      current = DriverCurrentDelivery(
+        assignmentId: cur.assignmentId,
+        assignmentVersion: cur.assignmentVersion,
+        deliveryId: cur.deliveryId,
+        orderId: cur.orderId,
+        deliveryStatus: 'AT_PICKUP',
+        orderStatus: cur.orderStatus,
+        fulfillmentStatus: cur.fulfillmentStatus,
+        assignmentStatus: cur.assignmentStatus,
+        allowedActions: const ['confirm-pickup'],
+        pickedUpAt: cur.pickedUpAt,
+        arrivedCustomerAt: cur.arrivedCustomerAt,
+        deliveredAt: cur.deliveredAt,
+        expectedCodAmountMinor: cur.expectedCodAmountMinor,
+        deliveryProofRequired: cur.deliveryProofRequired,
+      );
+      return current!;
+    }
+    if (path.contains('start-delivery')) {
+      current = DriverCurrentDelivery(
+        assignmentId: cur.assignmentId,
+        assignmentVersion: cur.assignmentVersion,
+        deliveryId: cur.deliveryId,
+        orderId: cur.orderId,
+        deliveryStatus: 'IN_TRANSIT',
+        orderStatus: cur.orderStatus,
+        fulfillmentStatus: cur.fulfillmentStatus,
+        assignmentStatus: cur.assignmentStatus,
+        allowedActions: const ['arrive-customer'],
+        pickedUpAt: cur.pickedUpAt ?? 't',
+        arrivedCustomerAt: cur.arrivedCustomerAt,
+        deliveredAt: cur.deliveredAt,
+        expectedCodAmountMinor: cur.expectedCodAmountMinor,
+        deliveryProofRequired: cur.deliveryProofRequired,
+      );
+      return current!;
+    }
+    if (path.contains('arrive-customer')) {
+      current = DriverCurrentDelivery(
+        assignmentId: cur.assignmentId,
+        assignmentVersion: cur.assignmentVersion,
+        deliveryId: cur.deliveryId,
+        orderId: cur.orderId,
+        deliveryStatus: 'ARRIVED_CUSTOMER',
+        orderStatus: cur.orderStatus,
+        fulfillmentStatus: cur.fulfillmentStatus,
+        assignmentStatus: cur.assignmentStatus,
+        allowedActions: const ['complete-delivery'],
+        pickedUpAt: cur.pickedUpAt,
+        arrivedCustomerAt: cur.arrivedCustomerAt ?? 't',
+        deliveredAt: cur.deliveredAt,
+        expectedCodAmountMinor: cur.expectedCodAmountMinor,
+        deliveryProofRequired: cur.deliveryProofRequired,
+      );
+      return current!;
+    }
+    throw StateError('actionHandler not set for $path');
   }
 
   @override

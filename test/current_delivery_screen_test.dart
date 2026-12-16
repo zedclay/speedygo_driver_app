@@ -168,7 +168,8 @@ void main() {
     await tester.tap(find.byKey(const Key('confirm_pickup_button')));
     await tester.pumpAndSettle();
     expect(find.text(AppStrings.pickedUpSuccess), findsOneWidget);
-    expect(find.text(AppStrings.deliveryStatusFr('PICKED_UP')), findsWidgets);
+    // Stage B follows confirm with start-delivery when allowed.
+    expect(find.text(AppStrings.deliveryStatusFr('IN_TRANSIT')), findsWidgets);
     expect(find.byKey(const Key('pickup_code_field')), findsNothing);
   });
 
@@ -201,6 +202,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('pickup_code_field')), '0000');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('confirm_pickup_button')));
     await tester.pumpAndSettle();
     expect(find.text(AppStrings.codeInvalid), findsOneWidget);
