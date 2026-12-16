@@ -166,8 +166,31 @@ void main() {
     location.grantOnRequest = LocationPermission.whileInUse;
     await ctl().bootstrap();
     expect(location.requestPermissionCount, 1);
+    expect(location.getCurrentCount, greaterThan(0));
     expect(st().locationStatus, LocationUiStatus.ready);
     expect(st().locationMessage, isNull);
+    expect(availability.publishCount, 0);
+  });
+
+  test('bootstrap acquires a local fix automatically when already permitted',
+      () async {
+    availability.me = _me();
+    location.permission = LocationPermission.whileInUse;
+    await ctl().bootstrap();
+    expect(location.requestPermissionCount, 0);
+    expect(location.getCurrentCount, greaterThan(0));
+    expect(st().locationStatus, LocationUiStatus.ready);
+    expect(availability.publishCount, 0);
+  });
+
+  test('bootstrap does not claim ready when acquisition times out', () async {
+    availability.me = _me();
+    location.permission = LocationPermission.whileInUse;
+    location.currentTimesOut = true;
+    location.lastKnown = null;
+    await ctl().bootstrap();
+    expect(st().locationStatus, LocationUiStatus.timeout);
+    expect(st().locationMessage, AppStrings.locationTimeout);
     expect(availability.publishCount, 0);
   });
 
@@ -178,6 +201,20 @@ void main() {
     expect(st().locationStatus, LocationUiStatus.ready);
     expect(availability.publishCount, 0);
     expect(st().isOnline, isFalse);
+  });
+
+  test('resume after enabling GPS continues acquisition without second CTA tap',
+      () async {
+    availability.me = _me();
+    location.serviceEnabled = false;
+    await ctl().bootstrap();
+    expect(st().locationStatus, LocationUiStatus.servicesDisabled);
+    location.serviceEnabled = true;
+    location.permission = LocationPermission.whileInUse;
+    await ctl().onAppResumed();
+    expect(st().locationStatus, LocationUiStatus.ready);
+    expect(location.getCurrentCount, greaterThan(0));
+    expect(availability.publishCount, 0);
   });
 
   test('location services disabled surfaces message after bootstrap', () async {

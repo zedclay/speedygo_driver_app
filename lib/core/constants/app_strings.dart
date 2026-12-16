@@ -374,6 +374,13 @@ class AppStrings {
   static String get locationActive =>
       isArabic ? 'الموقع نشط' : 'Localisation active';
 
+  static String get locationAcquiring => isArabic
+      ? 'جاري تحديد موقعك…'
+      : 'Obtention de votre position…';
+
+  static String get locationAcquiringAction =>
+      isArabic ? 'جاري التحديد…' : 'Recherche…';
+
   static String get locationNotChecked =>
       isArabic ? 'الموقع غير مُتحقق منه بعد' : 'Localisation non vérifiée';
 
@@ -532,6 +539,8 @@ class AppStrings {
     switch (statusName) {
       case 'ready':
         return locationActive;
+      case 'acquiring':
+        return locationAcquiring;
       case 'publishing':
         return locationPublishing;
       case 'servicesDisabled':
@@ -961,14 +970,28 @@ class AppStrings {
   static String get vehicleTitle => _t('Véhicule', 'المركبة');
   static String get vehicleNone =>
       _t('Aucun véhicule actif.', 'لا توجد مركبة نشطة.');
-  static String get vehicleType => _t('Type', 'النوع');
-  static String get vehiclePlate => _t('Plaque', 'رقم اللوحة');
-  static String get vehicleModel => _t('Modèle', 'الطراز');
+  static String get vehicleType => _t('Type de véhicule', 'نوع المركبة');
+  static String get vehiclePlate =>
+      _t('Immatriculation', 'رقم التسجيل');
+  static String get vehicleModel =>
+      _t('Modèle / description', 'الطراز / الوصف');
   static String get vehicleColor =>
       _t('Couleur (optionnel)', 'اللون (اختياري)');
-  static String get vehicleSave => _t('Enregistrer le véhicule', 'حفظ المركبة');
+  static String get vehicleSave =>
+      _t('Enregistrer et continuer', 'حفظ والمتابعة');
   static String get vehicleSaved =>
       _t('Véhicule enregistré.', 'تم حفظ المركبة.');
+  static String get vehicleFormSubtitle => isArabic
+      ? 'اختر نوع مركبتك وأدخل بيانات التعريف المستخدمة في التحقق.'
+      : 'Choisissez le type de véhicule et renseignez les informations utilisées pour la vérification.';
+  static String get vehiclePlateHint => isArabic
+      ? 'كما هي مسجّلة — الأصفار في البداية محفوظة.'
+      : 'Telle qu’enregistrée — les zéros en tête sont conservés.';
+  static String get onboardingMoreActions =>
+      _t('Plus d’actions', 'المزيد');
+  static String onboardingStepLabel(int step, int total) => isArabic
+      ? 'الخطوة $step من $total'
+      : 'Étape $step sur $total';
   static String get vehicleApprovalLabel =>
       _t('Statut d\'approbation', 'حالة الاعتماد');
   static String get vehicleRegisteredDriver =>

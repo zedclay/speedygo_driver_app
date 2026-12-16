@@ -413,10 +413,14 @@ class FakeDeviceLocationSource implements DeviceLocationSource {
       throw const DeviceLocationException(DeviceLocationFailure.timeout);
     }
     final value = position;
-    if (value == null) {
-      throw const DeviceLocationException(DeviceLocationFailure.unavailable);
-    }
-    return value;
+    if (value != null) return value;
+    // Default fix for permission-granted tests that omit an explicit position.
+    // Production always has a real GPS/network fix or throws via [failure].
+    return const DevicePosition(
+      latitude: 36.7538,
+      longitude: 3.0588,
+      accuracyMeters: 12,
+    );
   }
 
   @override

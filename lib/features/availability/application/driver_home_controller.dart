@@ -21,6 +21,9 @@ enum DriverHomeLoadStatus { idle, loading, ready, error }
 
 enum LocationUiStatus {
   unknown,
+  /// OS access OK; obtaining a usable fix (not yet "Localisation active").
+  acquiring,
+  /// A usable local fix is available (permission alone is not enough).
   ready,
   servicesDisabled,
   permissionDenied,
@@ -159,18 +162,23 @@ class DriverHomeController extends Notifier<DriverHomeState> {
   DateTime? _lastPublishedAt;
   bool _publishInFlight = false;
   bool _disposed = false;
+  /// Bumped on logout/dispose so late getCurrentPosition callbacks are ignored.
+  int _locationGeneration = 0;
+  Future<void>? _acquireInFlight;
 
   @override
   DriverHomeState build() {
     _disposed = false;
     ref.listen<SessionState>(sessionControllerProvider, (previous, next) {
       if (!next.canRunDriverOps) {
+        _locationGeneration++;
         _stopBackgroundWork();
         state = const DriverHomeState();
       }
     });
     ref.onDispose(() {
       _disposed = true;
+      _locationGeneration++;
       _stopBackgroundWork();
     });
     return const DriverHomeState();
@@ -214,9 +222,13 @@ class DriverHomeController extends Notifier<DriverHomeState> {
     switch (state.locationStatus) {
       case LocationUiStatus.servicesDisabled:
         await _location.openLocationSettings();
+        // Resume path re-reads services and continues acquisition.
         return;
       case LocationUiStatus.permissionDeniedForever:
         await _location.openAppSettings();
+        return;
+      case LocationUiStatus.acquiring:
+        // Already obtaining a fix; avoid duplicate permission prompts.
         return;
       case LocationUiStatus.permissionDenied:
       case LocationUiStatus.timeout:
@@ -228,7 +240,8 @@ class DriverHomeController extends Notifier<DriverHomeState> {
         break;
     }
     try {
-      await _ensureLocationReady(requestIfNeeded: true, forceRequest: true);
+      await _ensureLocationAccess(requestIfNeeded: true, forceRequest: true);
+      await _acquireLocalFix();
       if (state.isOnline || state.hasActiveDelivery) {
         await _publishLocationOnce();
       }
@@ -249,8 +262,30 @@ class DriverHomeController extends Notifier<DriverHomeState> {
         return AppStrings.locationOpenSettingsAction;
       case LocationUiStatus.permissionDenied:
         return AppStrings.locationEnableAction;
+      case LocationUiStatus.acquiring:
+        return AppStrings.locationAcquiringAction;
+      case LocationUiStatus.ready:
+        return AppStrings.zoneCheckCta;
       default:
         return AppStrings.locationRetryAction;
+    }
+  }
+
+  /// True when the Home location surface should show a recovery/retry CTA.
+  bool get showsLocationAction {
+    switch (state.locationStatus) {
+      case LocationUiStatus.ready:
+      case LocationUiStatus.servicesDisabled:
+      case LocationUiStatus.permissionDenied:
+      case LocationUiStatus.permissionDeniedForever:
+      case LocationUiStatus.timeout:
+      case LocationUiStatus.unavailable:
+      case LocationUiStatus.error:
+      case LocationUiStatus.unknown:
+        return true;
+      case LocationUiStatus.acquiring:
+      case LocationUiStatus.publishing:
+        return false;
     }
   }
 
@@ -343,7 +378,8 @@ class DriverHomeController extends Notifier<DriverHomeState> {
       // Matching/accept require fresh location (<=45s); best-effort after ONLINE.
       // Availability stays ONLINE even when location is not ready.
       try {
-        await _ensureLocationReady(requestIfNeeded: true);
+        await _ensureLocationAccess(requestIfNeeded: true);
+        await _acquireLocalFix();
         await _publishLocationOnce();
       } on DeviceLocationException catch (error) {
         if (_disposed) return;
@@ -669,8 +705,8 @@ class DriverHomeController extends Notifier<DriverHomeState> {
     }
   }
 
-  /// Primes OS location access without publishing and without changing
-  /// confirmed availability. Safe to call on cold start and resume.
+  /// Primes OS location access, then acquires a local fix without publishing
+  /// and without changing confirmed availability. Safe on cold start and resume.
   Future<void> _primeLocationAccess({required bool allowAutoRequest}) async {
     if (_disposed) return;
     try {
@@ -678,7 +714,11 @@ class DriverHomeController extends Notifier<DriverHomeState> {
         allowAutoRequest: allowAutoRequest,
       );
       if (_disposed) return;
-      _applyAccessOutcome(outcome);
+      if (outcome != LocationAccessOutcome.ready) {
+        _applyAccessBlocked(outcome);
+        return;
+      }
+      await _acquireLocalFix();
     } on DeviceLocationException catch (error) {
       if (_disposed) return;
       state = state.copyWith(
@@ -688,13 +728,10 @@ class DriverHomeController extends Notifier<DriverHomeState> {
     }
   }
 
-  void _applyAccessOutcome(LocationAccessOutcome outcome) {
+  void _applyAccessBlocked(LocationAccessOutcome outcome) {
     switch (outcome) {
       case LocationAccessOutcome.ready:
-        state = state.copyWith(
-          locationStatus: LocationUiStatus.ready,
-          clearLocationMessage: true,
-        );
+        return;
       case LocationAccessOutcome.servicesDisabled:
         state = state.copyWith(
           locationStatus: LocationUiStatus.servicesDisabled,
@@ -718,7 +755,8 @@ class DriverHomeController extends Notifier<DriverHomeState> {
     }
   }
 
-  Future<void> _ensureLocationReady({
+  /// Ensures OS authorization only. Does not claim a usable fix.
+  Future<void> _ensureLocationAccess({
     required bool requestIfNeeded,
     bool forceRequest = false,
   }) async {
@@ -731,10 +769,6 @@ class DriverHomeController extends Notifier<DriverHomeState> {
     }
     switch (outcome) {
       case LocationAccessOutcome.ready:
-        state = state.copyWith(
-          locationStatus: LocationUiStatus.ready,
-          clearLocationMessage: true,
-        );
         return;
       case LocationAccessOutcome.servicesDisabled:
         throw const DeviceLocationException(
@@ -753,11 +787,50 @@ class DriverHomeController extends Notifier<DriverHomeState> {
     }
   }
 
+  /// Obtains a local fix after OS access is available. Never publishes.
+  Future<void> _acquireLocalFix() async {
+    final existing = _acquireInFlight;
+    if (existing != null) return existing;
+    final generation = _locationGeneration;
+    final future = _runAcquireLocalFix(generation);
+    _acquireInFlight = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_acquireInFlight, future)) {
+        _acquireInFlight = null;
+      }
+    }
+  }
+
+  Future<void> _runAcquireLocalFix(int generation) async {
+    if (_disposed || generation != _locationGeneration) return;
+    state = state.copyWith(
+      locationStatus: LocationUiStatus.acquiring,
+      locationMessage: AppStrings.locationAcquiring,
+    );
+    try {
+      await _location.getCurrentPosition();
+      if (_disposed || generation != _locationGeneration) return;
+      // Local fix only — offline must not upload; online publish is separate.
+      state = state.copyWith(
+        locationStatus: LocationUiStatus.ready,
+        clearLocationMessage: true,
+      );
+    } on DeviceLocationException catch (error) {
+      if (_disposed || generation != _locationGeneration) return;
+      state = state.copyWith(
+        locationStatus: _mapLocationFailure(error.failure),
+        locationMessage: AppStrings.locationErrorFor(error.failure.name),
+      );
+    }
+  }
+
   Future<void> _publishLocationOnce() async {
     // Never publish unauthenticated / offline-idle coordinates.
     if (!state.isOnline && !state.hasActiveDelivery) return;
     try {
-      await _ensureLocationReady(requestIfNeeded: false);
+      await _ensureLocationAccess(requestIfNeeded: false);
       final position = await _location.getCurrentPosition();
       await _publishLocationFix(position);
     } on DeviceLocationException catch (error) {

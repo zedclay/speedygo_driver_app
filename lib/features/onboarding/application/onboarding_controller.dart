@@ -70,6 +70,13 @@ class OnboardingController extends Notifier<OnboardingState> {
 
   DriverProfileClient get _api => ref.read(driverProfileClientProvider);
 
+  /// Clears transient banners without reloading. Used when entering a step
+  /// that must not inherit success copy from the previous step.
+  void clearMessages() {
+    if (state.errorMessage == null && state.successMessage == null) return;
+    state = state.copyWith(clearMessages: true);
+  }
+
   Future<void> load() async {
     if (state.loadStatus == OnboardingLoadStatus.loading || state.busy) {
       return;

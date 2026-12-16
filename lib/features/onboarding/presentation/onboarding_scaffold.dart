@@ -18,20 +18,27 @@ class OnboardingScaffold extends ConsumerWidget {
     required this.title,
     required this.children,
     this.step,
+    this.subtitle,
     this.actionLabel,
     this.onAction,
     this.actionKey,
     this.showBack = true,
+    this.showSuccessBanner = true,
   });
 
   /// 1-based step index out of 5 (profile, identity, license, vehicle, review).
   final int? step;
   final String title;
+  final String? subtitle;
   final List<Widget> children;
   final String? actionLabel;
   final VoidCallback? onAction;
   final Key? actionKey;
   final bool showBack;
+
+  /// When false, success banners from a previous step (e.g. document upload)
+  /// are not shown on this screen.
+  final bool showSuccessBanner;
 
   static const totalSteps = 5;
 
@@ -45,10 +52,21 @@ class OnboardingScaffold extends ConsumerWidget {
         title: Text(title),
         automaticallyImplyLeading: showBack,
         actions: [
-          TextButton(
-            key: const Key('onboarding_logout'),
-            onPressed: () => GoRouter.of(context).go(AppRoutes.logout),
-            child: Text(AppStrings.logout),
+          PopupMenuButton<String>(
+            key: const Key('onboarding_more_menu'),
+            tooltip: AppStrings.onboardingMoreActions,
+            onSelected: (value) {
+              if (value == 'logout') {
+                GoRouter.of(context).go(AppRoutes.logout);
+              }
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                key: const Key('onboarding_logout'),
+                value: 'logout',
+                child: Text(AppStrings.logout),
+              ),
+            ],
           ),
         ],
       ),
@@ -58,17 +76,36 @@ class OnboardingScaffold extends ConsumerWidget {
             DriverTokens.edgeMargin,
             DriverTokens.spaceLg,
             DriverTokens.edgeMargin,
-            DriverTokens.spaceXl + bottomInset,
+            DriverTokens.spaceXl + bottomInset + DriverTokens.actionHeight,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (step != null) ...[
+                Text(
+                  AppStrings.onboardingStepLabel(step!, totalSteps),
+                  key: const Key('onboarding_step_label'),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: DriverTokens.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: DriverTokens.spaceSm),
                 LinearProgressIndicator(
                   key: const Key('onboarding_progress'),
                   value: step! / totalSteps,
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(DriverTokens.radiusSm),
+                ),
+                const SizedBox(height: DriverTokens.spaceLg),
+              ],
+              if (subtitle != null) ...[
+                Text(
+                  subtitle!,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: DriverTokens.onSurfaceVariant,
+                    height: 1.4,
+                  ),
                 ),
                 const SizedBox(height: DriverTokens.spaceLg),
               ],
@@ -80,8 +117,9 @@ class OnboardingScaffold extends ConsumerWidget {
                 ),
                 const SizedBox(height: DriverTokens.spaceMd),
               ],
-              if (state.successMessage != null) ...[
+              if (showSuccessBanner && state.successMessage != null) ...[
                 InfoBanner(
+                  key: const Key('onboarding_success'),
                   message: state.successMessage!,
                   tone: StatusTone.success,
                 ),
