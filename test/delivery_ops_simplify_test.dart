@@ -301,6 +301,120 @@ void main() {
     expect(st().submitting, isFalse);
   });
 
+  test(
+    'G: stale last-known only blocks Stage B — no publish, no confirm',
+    () async {
+      final clock = DateTime.utc(2026, 12, 16, 12, 0, 0);
+      fake.current = _delivery(
+        status: 'TO_PICKUP',
+        actions: const ['arrive-pickup', 'confirm-pickup'],
+      );
+      // Fresh GPS unavailable; only a last-known older than freshness window.
+      location
+        ..currentTimesOut = true
+        ..now = () {
+          return clock;
+        }
+        ..lastKnown = DevicePosition(
+          latitude: 36.75,
+          longitude: 3.06,
+          accuracyMeters: 20,
+          measuredAt: clock.subtract(
+            GeolocatorLocationSource.maxLastKnownAge +
+                const Duration(seconds: 1),
+          ),
+          fromLastKnown: true,
+        );
+      var arriveCalls = 0;
+      fake.actionHandler = (_) async {
+        arriveCalls += 1;
+        throw StateError('arrive must not run without a fresh location');
+      };
+      await ctl().load();
+      ctl().updatePickupCode('7777');
+      await ctl().confirmPickupStage();
+      expect(availability.publishCount, 0);
+      expect(fake.confirmCount, 0);
+      expect(arriveCalls, 0);
+      expect(st().errorCode, 'timeout');
+      expect(st().pickupCode, '7777');
+      expect(st().submitting, isFalse);
+      expect(st().delivery?.deliveryStatus, 'TO_PICKUP');
+    },
+  );
+
+  test(
+    'G: fresh last-known within window is reused for Stage B publish',
+    () async {
+      fake.current = _delivery(
+        status: 'TO_PICKUP',
+        actions: const ['arrive-pickup'],
+      );
+      // Wall-clock relative: delivery publisher also checks age vs DateTime.now.
+      final measuredAt = DateTime.now().toUtc().subtract(
+        const Duration(seconds: 20),
+      );
+      location
+        ..currentTimesOut = true
+        ..lastKnown = DevicePosition(
+          latitude: 36.75,
+          longitude: 3.06,
+          accuracyMeters: 12,
+          measuredAt: measuredAt,
+          fromLastKnown: true,
+        );
+      fake.actionHandler = (_) async {
+        // Arrive only — assert publish happened; do not consume pickup proof.
+        fake.current = _delivery(status: 'AT_PICKUP', actions: const []);
+        return fake.current!;
+      };
+      await ctl().load();
+      ctl().updatePickupCode('8888');
+      await ctl().confirmPickupStage();
+      expect(availability.publishCount, 1);
+      expect(availability.lastLocation?.latitude, 36.75);
+      expect(st().delivery?.deliveryStatus, 'AT_PICKUP');
+      expect(fake.confirmCount, 0);
+      expect(st().submitting, isFalse);
+    },
+  );
+
+  test(
+    'G: Stage B publisher refuses stale last-known if source returns it',
+    () async {
+      fake.current = _delivery(
+        status: 'TO_PICKUP',
+        actions: const ['arrive-pickup'],
+      );
+      // Misbehaving source returns a stale last-known as current — delivery
+      // path must still refuse before Nest receive-time would renew LIVE.
+      location.position = DevicePosition(
+        latitude: 36.75,
+        longitude: 3.06,
+        accuracyMeters: 25,
+        measuredAt: DateTime.now().toUtc().subtract(
+          GeolocatorLocationSource.maxLastKnownAge +
+              const Duration(seconds: 30),
+        ),
+        fromLastKnown: true,
+      );
+      var arriveCalls = 0;
+      fake.actionHandler = (_) async {
+        arriveCalls += 1;
+        return _delivery(status: 'AT_PICKUP', actions: const ['confirm-pickup']);
+      };
+      await ctl().load();
+      ctl().updatePickupCode('9999');
+      await ctl().confirmPickupStage();
+      expect(availability.publishCount, 0);
+      expect(arriveCalls, 0);
+      expect(fake.confirmCount, 0);
+      expect(st().errorCode, 'timeout');
+      expect(st().pickupCode, '9999');
+      expect(st().delivery?.deliveryStatus, 'TO_PICKUP');
+    },
+  );
+
   test('L: reassignment conflict during Stage B refreshes and clears code',
       () async {
     fake.current = _delivery();

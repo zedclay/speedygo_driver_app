@@ -513,6 +513,16 @@ class CurrentDeliveryController extends Notifier<CurrentDeliveryState> {
         break;
     }
     final position = await _location.getCurrentPosition();
+    // Nest stamps server receive time as recordedAt. Same freshness window
+    // as matching/tracking / home publisher: never republish a stale
+    // last-known fix (would renew LIVE without a real observation).
+    final measuredAt = position.measuredAt;
+    if (position.fromLastKnown && measuredAt != null) {
+      final age = DateTime.now().difference(measuredAt);
+      if (age > GeolocatorLocationSource.maxLastKnownAge) {
+        throw const DeviceLocationException(DeviceLocationFailure.timeout);
+      }
+    }
     await _availability.publishLocation(
       DriverLocationUpdate(
         latitude: position.latitude,
