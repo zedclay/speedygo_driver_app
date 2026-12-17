@@ -632,6 +632,14 @@ class AppStrings {
   static String get deliveryMapYou => _t('Vous', 'أنت');
   static String get deliveryMapMerchant => _t('Marchand', 'التاجر');
   static String get deliveryMapCustomer => _t('Client', 'العميل');
+  static String get deliveryMapDropoff =>
+      _t('Point confirmé', 'النقطة المؤكدة');
+  static String get deliveryMapRecipientLive =>
+      _t('Position partagée', 'الموقع المشترك');
+  static String get deliveryRecipientUpdated =>
+      _t('Dernière MAJ', 'آخر تحديث');
+  static String get deliveryChangeDestination =>
+      _t('Changer la destination', 'تغيير الوجهة');
   static String get deliveryRouteUnavailable => _t(
         'Itinéraire routier indisponible.',
         'مسار الطريق غير متاح.',

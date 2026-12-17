@@ -36,6 +36,8 @@ class ApiEndpoints {
   static String driverRejectOfferPath(String assignmentId) =>
       '/driver/assignments/$assignmentId/reject';
   static const currentDeliveryPath = '/driver/deliveries/current';
+  static const currentRecipientPresencePath =
+      '/driver/deliveries/current/recipient-presence';
   static const confirmPickupPath = '/driver/deliveries/current/confirm-pickup';
 
   // --- Driver profile / onboarding (backend DriverController) ---
