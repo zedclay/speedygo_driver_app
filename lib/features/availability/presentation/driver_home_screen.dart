@@ -1002,7 +1002,7 @@ class _OfferCard extends StatelessWidget {
           const SizedBox(height: DriverTokens.spaceMd),
           _OfferRow(
             label: AppStrings.offerOrderRefLabel,
-            value: offer.orderPublicReference,
+            value: offer.displayReference,
             valueKey: const Key('offer_order_ref'),
             forceLtr: true,
           ),

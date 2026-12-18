@@ -141,7 +141,7 @@ class _HistoryRow extends StatelessWidget {
                             Directionality(
                               textDirection: TextDirection.ltr,
                               child: Text(
-                                '${AppStrings.historyRefLabel}: ${item.orderPublicReference}',
+                                '${AppStrings.historyRefLabel} : \u2066${item.displayReference}\u2069',
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   color: DriverTokens.outline,
                                 ),

@@ -209,7 +209,8 @@ class AppStrings {
 
   static String get statusLabel => isArabic ? 'الحالة' : 'Statut';
 
-  static String get orderIdLabel => isArabic ? 'الطلب' : 'Commande';
+  static String get orderIdLabel =>
+      isArabic ? 'رقم الطلب' : 'Référence commande';
 
   static String get assignmentLabel => isArabic ? 'التعيين' : 'Affectation';
 
@@ -339,7 +340,8 @@ class AppStrings {
   static String get offerDeliveryDistanceLabel =>
       isArabic ? 'المسافة إلى التسليم' : 'Distance livraison';
 
-  static String get offerOrderRefLabel => isArabic ? 'المرجع' : 'Référence';
+  static String get offerOrderRefLabel =>
+      isArabic ? 'رقم الطلب' : 'Référence commande';
 
   static String get openCurrentDelivery =>
       isArabic ? 'فتح الطلب الحالي' : 'Ouvrir la course en cours';
@@ -579,7 +581,8 @@ class AppStrings {
       _t('Retour aux commandes', 'العودة إلى الطلبات');
   static String get backToHome =>
       _t('Retour à l\'accueil', 'العودة إلى الرئيسية');
-  static String get deliveredOrderLabel => _t('N° de commande', 'رقم الطلب');
+  static String get deliveredOrderLabel =>
+      _t('Référence commande', 'رقم الطلب');
   static String get deliveryPrivacyNote => _t(
     'Les détails du client final et l’adresse de livraison sont révélés après la confirmation du retrait.',
     'تظهر تفاصيل العميل وعنوان التسليم بعد تأكيد الاستلام.',
@@ -650,7 +653,8 @@ class AppStrings {
     'Le commerçant prépare encore la commande. Restez disponible sur place.',
     'لا يزال التاجر يحضّر الطلب. ابقَ في المكان.',
   );
-  static String get deliveryOrderRefPrefix => _t('Réf.', 'مرجع');
+  static String get deliveryOrderRefPrefix =>
+      _t('Référence commande', 'رقم الطلب');
   static String get deliveryContactMerchant =>
       _t('Contacter le marchand', 'الاتصال بالتاجر');
   static String get deliveryContactCustomer =>
@@ -663,7 +667,7 @@ class AppStrings {
       _t('Retour à la course', 'العودة إلى الطلب');
   static String get profileSectionManage => _t('Gestion', 'الإدارة');
   static String get profileSectionPreferences => _t('Préférences', 'التفضيلات');
-  static String get historyRefLabel => _t('Réf', 'مرجع');
+  static String get historyRefLabel => _t('Référence commande', 'رقم الطلب');
   static String get earningsCodReconciliationTitle =>
       _t('Réconciliation de caisse', 'تسوية الصندوق');
   static String get earningsOperationalTotals =>
