@@ -1,4 +1,6 @@
 import 'package:speedygo_driver_app/core/utils/json_helpers.dart';
+import 'package:speedygo_driver_app/features/availability/data/offer_models.dart'
+    show optOrderReference;
 
 /// Mirrors `DriverDeliveryHistoryItemDto`. `earningAmountMinor` is a decimal
 /// string of integer minor units (recognition only — not a payout).
@@ -6,6 +8,7 @@ class HistoryItem {
   const HistoryItem({
     required this.deliveryId,
     required this.orderPublicReference,
+    this.orderReference,
     required this.deliveryStatus,
     required this.deliveredAt,
     required this.merchantName,
@@ -19,6 +22,11 @@ class HistoryItem {
 
   final String deliveryId;
   final String orderPublicReference;
+
+  /// Short `SG-000123` reference; null when an older backend omits it.
+  final String? orderReference;
+
+  String get displayReference => orderReference ?? orderPublicReference;
   final String deliveryStatus;
   final String deliveredAt;
   final String merchantName;
@@ -34,6 +42,7 @@ class HistoryItem {
     return HistoryItem(
       deliveryId: jsonStr(json['deliveryId']),
       orderPublicReference: jsonStr(json['orderPublicReference']),
+      orderReference: optOrderReference(json),
       deliveryStatus: jsonStr(json['deliveryStatus']),
       deliveredAt: jsonStr(json['deliveredAt']),
       merchantName: jsonStr(json['merchantName']),

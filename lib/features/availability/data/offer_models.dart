@@ -4,6 +4,7 @@ class AssignmentOffer {
     required this.assignmentId,
     required this.deliveryId,
     required this.orderPublicReference,
+    this.orderReference,
     required this.status,
     required this.offeredAt,
     required this.expiresAt,
@@ -16,6 +17,11 @@ class AssignmentOffer {
   final String assignmentId;
   final String deliveryId;
   final String orderPublicReference;
+
+  /// Short `SG-000123` reference; null when an older backend omits it.
+  final String? orderReference;
+
+  String get displayReference => orderReference ?? orderPublicReference;
   final String status;
   final String offeredAt;
   final String expiresAt;
@@ -35,6 +41,7 @@ class AssignmentOffer {
       assignmentId: json['assignmentId']?.toString() ?? '',
       deliveryId: json['deliveryId']?.toString() ?? '',
       orderPublicReference: json['orderPublicReference']?.toString() ?? '',
+      orderReference: optOrderReference(json),
       status: json['status']?.toString() ?? '',
       offeredAt: json['offeredAt']?.toString() ?? '',
       expiresAt: json['expiresAt']?.toString() ?? '',
@@ -91,4 +98,9 @@ class DriverLocationUpdate {
     }
     return map;
   }
+}
+
+String? optOrderReference(Map<String, dynamic> json) {
+  final value = json['orderReference']?.toString().trim();
+  return value == null || value.isEmpty ? null : value;
 }

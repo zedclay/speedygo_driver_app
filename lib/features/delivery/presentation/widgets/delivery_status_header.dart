@@ -119,7 +119,7 @@ class DeliveryStatusHeader extends StatelessWidget {
             key: const Key('delivery_copy_order'),
             icon: Icons.receipt_long_outlined,
             label: AppStrings.orderIdLabel,
-            value: delivery.orderId,
+            value: delivery.displayReference,
           ),
           const SizedBox(height: DriverTokens.spaceSm),
           _CopyableReferenceRow(

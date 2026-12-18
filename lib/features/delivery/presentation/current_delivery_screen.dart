@@ -142,7 +142,7 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
       );
     }
 
-    final orderRef = delivery.orderId;
+    final orderRef = delivery.displayReference;
     final keyboardOpen = bottomInset > 0;
     final preferTall = showPickupUi || showCod || keyboardOpen;
 
@@ -586,7 +586,7 @@ class _DeliveredBanner extends StatelessWidget {
               Directionality(
                 textDirection: TextDirection.ltr,
                 child: Text(
-                  delivery.orderId,
+                  delivery.displayReference,
                   softWrap: true,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
