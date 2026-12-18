@@ -131,6 +131,10 @@ class DriverCurrentDelivery {
       allowedActions.contains(DeliveryActions.arrivePickup);
   bool get canConfirmPickup =>
       allowedActions.contains(DeliveryActions.confirmPickup);
+
+  /// Still travelling to the merchant: the pickup code exists only once the
+  /// delivery is AT_PICKUP, so arrival is confirmed before the code.
+  bool get needsPickupArrival => canStartToPickup || canArrivePickup;
   bool get canStartDelivery =>
       allowedActions.contains(DeliveryActions.startDelivery);
   bool get canArriveCustomer =>

@@ -57,8 +57,9 @@ class CurrentDeliveryState {
     if (submitting) return false;
     final d = delivery;
     if (d == null) return false;
-    // Stage B: require a valid 4-digit merchant pickup code.
+    // Stage B: arrival needs no code; pickup needs the 4-digit merchant code.
     if (d.simplifiedStage == DriverDeliveryStage.confirmPickup) {
+      if (pickupCode.isEmpty && d.needsPickupArrival) return true;
       return pickupCode.length == 4 && RegExp(r'^\d{4}$').hasMatch(pickupCode);
     }
     if (!d.canConfirmPickup) return false;
@@ -567,11 +568,15 @@ class CurrentDeliveryController extends Notifier<CurrentDeliveryState> {
   }
 
   /// Stage B: arrive-pickup (if needed) → confirm-pickup → start-delivery.
+  /// With no code entered before arrival, only arrival runs: the merchant can
+  /// show the pickup code once the delivery is AT_PICKUP.
   /// Opening the code UI alone never consumes a proof; only this call does.
   Future<void> confirmPickupStage() async {
     if (!state.canRunConfirmPickupStage) return;
     final code = state.pickupCode;
-    if (code.length != 4) return;
+    final arriveOnly =
+        code.isEmpty && (state.delivery?.needsPickupArrival ?? false);
+    if (!arriveOnly && code.length != 4) return;
 
     state = state.copyWith(
       busyAction: DeliveryActions.confirmPickup,
@@ -590,6 +595,13 @@ class CurrentDeliveryController extends Notifier<CurrentDeliveryState> {
 
       var delivery = state.delivery;
       if (delivery == null) return;
+      if (arriveOnly) {
+        state = state.copyWith(
+          clearBusy: true,
+          successMessage: AppStrings.pickupArrivedAskCode,
+        );
+        return;
+      }
       if (!delivery.canConfirmPickup) {
         // Already past pickup — reconcile without claiming success falsely.
         await load();

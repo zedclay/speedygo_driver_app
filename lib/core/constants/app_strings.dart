@@ -172,8 +172,8 @@ class AppStrings {
   static String get pickupCodeHint => isArabic ? '٤ أرقام' : '4 chiffres';
 
   static String get pickupCodeHelp => isArabic
-      ? 'اطلب الرمز المعروض لدى التاجر. اتركه فارغًا فقط إذا لم يُطلب رمز.'
-      : 'Demandez le code affiché par le commerçant. Laissez vide uniquement si aucun code n’est requis.';
+      ? 'عند وصولك يعرض التاجر رمزًا من ٤ أرقام. أدخله لتأكيد الاستلام.'
+      : 'À votre arrivée, le commerçant affiche un code à 4 chiffres. Saisissez-le pour confirmer le retrait.';
 
   static String get pickedUpSuccess =>
       isArabic ? 'تم تأكيد الاستلام.' : 'Prise en charge confirmée.';
@@ -927,6 +927,12 @@ class AppStrings {
       _t('Accepter et partir', 'قبول والانطلاق');
   static String get confirmPickupStage =>
       _t('Confirmer le retrait', 'تأكيد الاستلام');
+  static String get arrivedAtPickupStage =>
+      _t('Je suis arrivé au commerce', 'وصلت إلى المتجر');
+  static String get pickupArrivedAskCode => _t(
+        'Arrivée confirmée. Demandez le code de retrait au commerçant.',
+        'تم تأكيد الوصول. اطلب رمز الاستلام من التاجر.',
+      );
   static String get confirmPickupStageBusy =>
       _t('Confirmation du retrait…', 'جاري تأكيد الاستلام…');
   static String get completeDeliveryStage =>
