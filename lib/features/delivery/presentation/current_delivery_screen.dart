@@ -307,7 +307,9 @@ class _CurrentDeliveryScreenState extends ConsumerState<CurrentDeliveryScreen> {
             ? AppStrings.confirmPickupStageBusy
             : AppStrings.completeDeliveryStageBusy;
       } else if (isPickup) {
-        label = AppStrings.confirmPickupStage;
+        label = state.pickupCode.isEmpty && delivery.needsPickupArrival
+            ? AppStrings.arrivedAtPickupStage
+            : AppStrings.confirmPickupStage;
       } else if (delivery.needsCod && !state.codCollected) {
         final amount = delivery.expectedCodAmountMinor;
         label = amount == null
