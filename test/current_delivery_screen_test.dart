@@ -248,4 +248,30 @@ void main() {
     );
     expect(button.onPressed, isNull);
   });
+
+  testWidgets('before arrival the button confirms arrival without a code',
+      (tester) async {
+    const toPickup = DriverCurrentDelivery(
+      assignmentId: 'asg-1',
+      assignmentVersion: 1,
+      deliveryId: 'del-1',
+      orderId: 'ord-1',
+      deliveryStatus: 'TO_PICKUP',
+      orderStatus: 'ACTIVE',
+      fulfillmentStatus: 'READY',
+      assignmentStatus: 'ACCEPTED',
+      allowedActions: ['arrive-pickup'],
+      pickedUpAt: null,
+      arrivedCustomerAt: null,
+      deliveredAt: null,
+    );
+    final fake = FakeDeliveryClient(current: toPickup);
+    await tester.pumpWidget(_harness(fake));
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.arrivedAtPickupStage), findsOneWidget);
+    final button = tester.widget<FilledButton>(
+      find.byKey(const Key('confirm_pickup_button')),
+    );
+    expect(button.onPressed, isNotNull);
+  });
 }

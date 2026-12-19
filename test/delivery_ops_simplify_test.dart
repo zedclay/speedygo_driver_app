@@ -107,6 +107,57 @@ void main() {
     expect(fake.confirmCount, 2);
   });
 
+  test('before arrival, no code: confirms arrival only and asks for the code',
+      () async {
+    fake.current = _delivery(
+      status: 'TO_PICKUP',
+      actions: const ['arrive-pickup'],
+    );
+    final paths = <String>[];
+    fake.actionHandler = (path) async {
+      paths.add(path);
+      return _delivery();
+    };
+    await ctl().load();
+    expect(st().canRunConfirmPickupStage, isTrue);
+    await ctl().confirmPickupStage();
+    expect(paths.single.contains('arrive-pickup'), isTrue);
+    expect(fake.confirmCount, 0);
+    expect(st().delivery?.deliveryStatus, 'AT_PICKUP');
+    expect(st().successMessage, AppStrings.pickupArrivedAskCode);
+    expect(st().errorMessage, isNull);
+    expect(st().canRunConfirmPickupStage, isFalse);
+
+    ctl().updatePickupCode('4242');
+    expect(st().canRunConfirmPickupStage, isTrue);
+  });
+
+  test('before arrival with a code typed: keeps the one-tap flow', () async {
+    fake.current = _delivery(
+      status: 'TO_PICKUP',
+      actions: const ['arrive-pickup'],
+    );
+    fake.actionHandler = (path) async {
+      if (path.contains('arrive-pickup')) return _delivery();
+      return _delivery(status: 'IN_TRANSIT', actions: const ['arrive-customer']);
+    };
+    fake.confirmHandler = (_) async =>
+        _delivery(status: 'PICKED_UP', actions: const ['start-delivery']);
+    await ctl().load();
+    ctl().updatePickupCode('4242');
+    await ctl().confirmPickupStage();
+    expect(fake.confirmCount, 1);
+    expect(st().delivery?.deliveryStatus, 'IN_TRANSIT');
+  });
+
+  test('at pickup, no code: confirm stays disabled', () async {
+    fake.current = _delivery();
+    await ctl().load();
+    expect(st().canRunConfirmPickupStage, isFalse);
+    await ctl().confirmPickupStage();
+    expect(fake.confirmCount, 0);
+  });
+
   test('pickup succeeds but start-delivery failure keeps PICKED_UP', () async {
     fake.current = _delivery();
     fake.confirmHandler = (_) async {

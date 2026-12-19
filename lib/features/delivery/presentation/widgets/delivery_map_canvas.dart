@@ -11,6 +11,8 @@ import 'package:speedygo_driver_app/core/design_system/driver_tokens.dart';
 import 'package:speedygo_driver_app/features/auth/application/auth_infrastructure.dart';
 import 'package:speedygo_driver_app/features/delivery/data/delivery_models.dart';
 import 'package:speedygo_driver_app/features/delivery/data/geo_routing_api.dart';
+import 'package:speedygo_driver_app/features/delivery/data/recipient_presence_api.dart';
+import 'package:speedygo_driver_app/features/delivery/data/recipient_presence_models.dart';
 
 /// Live street map (OSM tiles for local UAT) + Geoapify route via Nest.
 ///
@@ -34,6 +36,7 @@ class _DeliveryMapCanvasState extends ConsumerState<DeliveryMapCanvas> {
 
   final _mapController = MapController();
   StreamSubscription<Position>? _gpsSub;
+  Timer? _presenceTimer;
   LatLng? _self;
   List<LatLng> _route = const [];
   LatLng? _routeOrigin;
@@ -41,11 +44,18 @@ class _DeliveryMapCanvasState extends ConsumerState<DeliveryMapCanvas> {
   bool _routeBusy = false;
   String? _routeError;
   int _generation = 0;
+  DriverRecipientPresence? _presence;
 
   @override
   void initState() {
     super.initState();
     unawaited(_bootstrapGps());
+    if (widget.delivery.isPickedUp) {
+      unawaited(_refreshPresence());
+      _presenceTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+        unawaited(_refreshPresence());
+      });
+    }
   }
 
   @override
@@ -61,9 +71,29 @@ class _DeliveryMapCanvasState extends ConsumerState<DeliveryMapCanvas> {
 
   @override
   void dispose() {
+    _presenceTimer?.cancel();
     unawaited(_gpsSub?.cancel() ?? Future<void>.value());
     _mapController.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshPresence() async {
+    if (!widget.delivery.isPickedUp) {
+      if (_presence != null && mounted) {
+        setState(() => _presence = null);
+      }
+      return;
+    }
+    try {
+      final client = RecipientPresenceApi(dio: ref.read(apiClientProvider));
+      final next = await client.getCurrent();
+      if (!mounted) {
+        return;
+      }
+      setState(() => _presence = next);
+    } catch (_) {
+      // Keep last good marker briefly; next poll may recover.
+    }
   }
 
   Future<void> _bootstrapGps() async {
@@ -192,6 +222,10 @@ class _DeliveryMapCanvasState extends ConsumerState<DeliveryMapCanvas> {
         (dest != null
             ? LatLng(dest.latitude, dest.longitude)
             : const LatLng(35.1939, -0.6417));
+    final live = _presence;
+    final livePoint = live != null && live.isLive
+        ? LatLng(live.latitude!, live.longitude!)
+        : null;
     final markers = <Marker>[
       if (_self != null)
         Marker(
@@ -203,13 +237,31 @@ class _DeliveryMapCanvasState extends ConsumerState<DeliveryMapCanvas> {
       if (dest != null)
         Marker(
           point: LatLng(dest.latitude, dest.longitude),
-          width: 40,
-          height: 40,
-          child: Icon(
-            widget.delivery.isPickedUp
-                ? Icons.place
-                : Icons.storefront_outlined,
-            color: DriverTokens.primary,
+          width: 44,
+          height: 44,
+          child: Tooltip(
+            message: AppStrings.deliveryMapDropoff,
+            child: Icon(
+              widget.delivery.isPickedUp
+                  ? Icons.place
+                  : Icons.storefront_outlined,
+              color: DriverTokens.primary,
+              key: const Key('delivery_dropoff_marker'),
+            ),
+          ),
+        ),
+      if (livePoint != null)
+        Marker(
+          point: livePoint,
+          width: 44,
+          height: 44,
+          child: Tooltip(
+            message: AppStrings.deliveryMapRecipientLive,
+            child: Icon(
+              Icons.person_pin_circle,
+              color: const Color(0xFF0369A1),
+              key: const Key('delivery_recipient_live_marker'),
+            ),
           ),
         ),
     ];
@@ -285,6 +337,30 @@ class _DeliveryMapCanvasState extends ConsumerState<DeliveryMapCanvas> {
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: DriverTokens.textSecondary,
                     ),
+              ),
+            ),
+          if (livePoint != null && live?.recordedAt != null)
+            Positioned(
+              left: DriverTokens.edgeMargin,
+              right: DriverTokens.edgeMargin,
+              top: DriverTokens.spaceMd,
+              child: Material(
+                color: DriverTokens.card.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  child: Text(
+                    '${AppStrings.deliveryRecipientUpdated} · ${live!.recordedAt}',
+                    key: const Key('delivery_recipient_updated_at'),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: DriverTokens.textSecondary,
+                        ),
+                  ),
+                ),
               ),
             ),
         ],

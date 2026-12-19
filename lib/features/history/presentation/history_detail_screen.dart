@@ -111,7 +111,7 @@ class _Body extends StatelessWidget {
               Directionality(
                 textDirection: TextDirection.ltr,
                 child: Text(
-                  '${AppStrings.orderIdLabel} ${item.orderPublicReference}',
+                  '${AppStrings.orderIdLabel} \u2066${item.displayReference}\u2069',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w800,
@@ -193,7 +193,7 @@ class _Body extends StatelessWidget {
             children: [
               detailRow(
                 AppStrings.offerOrderRefLabel,
-                item.orderPublicReference,
+                item.displayReference,
                 ltr: true,
               ),
               detailRow(AppStrings.historyBranch, item.branchName),

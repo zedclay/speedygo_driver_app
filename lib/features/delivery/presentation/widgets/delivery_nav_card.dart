@@ -73,7 +73,7 @@ class DeliveryNavCard extends StatelessWidget {
                         child: Directionality(
                           textDirection: TextDirection.ltr,
                           child: Text(
-                            delivery.orderId,
+                            delivery.displayReference,
                             softWrap: true,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: DriverTokens.textPrimary,
@@ -86,11 +86,11 @@ class DeliveryNavCard extends StatelessWidget {
                         key: const Key('nav_copy_order'),
                         tooltip: AppStrings.navCopy,
                         visualDensity: VisualDensity.compact,
-                        onPressed: delivery.orderId.isEmpty
+                        onPressed: delivery.displayReference.isEmpty
                             ? null
                             : () async {
                                 await Clipboard.setData(
-                                  ClipboardData(text: delivery.orderId),
+                                  ClipboardData(text: delivery.displayReference),
                                 );
                                 if (!context.mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(

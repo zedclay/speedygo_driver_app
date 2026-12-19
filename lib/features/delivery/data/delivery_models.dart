@@ -1,3 +1,6 @@
+import 'package:speedygo_driver_app/features/availability/data/offer_models.dart'
+    show optOrderReference;
+
 class DeliveryActions {
   DeliveryActions._();
 
@@ -26,6 +29,7 @@ class DriverCurrentDelivery {
     required this.assignmentVersion,
     required this.deliveryId,
     required this.orderId,
+    this.orderReference,
     required this.deliveryStatus,
     required this.orderStatus,
     required this.fulfillmentStatus,
@@ -53,6 +57,12 @@ class DriverCurrentDelivery {
   final int assignmentVersion;
   final String deliveryId;
   final String orderId;
+
+  /// Short `SG-000123` reference; null when an older backend omits it.
+  final String? orderReference;
+
+  /// Reference shown to people. Actions stay keyed by ids.
+  String get displayReference => orderReference ?? orderId;
   final String deliveryStatus;
   final String orderStatus;
   final String fulfillmentStatus;
@@ -121,6 +131,10 @@ class DriverCurrentDelivery {
       allowedActions.contains(DeliveryActions.arrivePickup);
   bool get canConfirmPickup =>
       allowedActions.contains(DeliveryActions.confirmPickup);
+
+  /// Still travelling to the merchant: the pickup code exists only once the
+  /// delivery is AT_PICKUP, so arrival is confirmed before the code.
+  bool get needsPickupArrival => canStartToPickup || canArrivePickup;
   bool get canStartDelivery =>
       allowedActions.contains(DeliveryActions.startDelivery);
   bool get canArriveCustomer =>
@@ -171,6 +185,7 @@ class DriverCurrentDelivery {
           : int.tryParse('${json['assignmentVersion']}') ?? 1,
       deliveryId: json['deliveryId']?.toString() ?? '',
       orderId: json['orderId']?.toString() ?? '',
+      orderReference: optOrderReference(json),
       deliveryStatus: json['deliveryStatus']?.toString() ?? '',
       orderStatus: json['orderStatus']?.toString() ?? '',
       fulfillmentStatus: json['fulfillmentStatus']?.toString() ?? '',

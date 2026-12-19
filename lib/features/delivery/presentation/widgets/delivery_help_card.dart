@@ -58,6 +58,14 @@ class DeliveryHelpCard extends StatelessWidget {
               _divider,
               _tile(
                 context,
+                key: const Key('help_change_destination'),
+                icon: Icons.edit_location_alt_outlined,
+                label: AppStrings.deliveryChangeDestination,
+                route: AppRoutes.support,
+              ),
+              _divider,
+              _tile(
+                context,
                 key: const Key('help_report'),
                 icon: Icons.report_problem_outlined,
                 label: AppStrings.deliveryReportProblem,

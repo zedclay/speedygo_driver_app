@@ -172,8 +172,8 @@ class AppStrings {
   static String get pickupCodeHint => isArabic ? '٤ أرقام' : '4 chiffres';
 
   static String get pickupCodeHelp => isArabic
-      ? 'اطلب الرمز المعروض لدى التاجر. اتركه فارغًا فقط إذا لم يُطلب رمز.'
-      : 'Demandez le code affiché par le commerçant. Laissez vide uniquement si aucun code n’est requis.';
+      ? 'عند وصولك يعرض التاجر رمزًا من ٤ أرقام. أدخله لتأكيد الاستلام.'
+      : 'À votre arrivée, le commerçant affiche un code à 4 chiffres. Saisissez-le pour confirmer le retrait.';
 
   static String get pickedUpSuccess =>
       isArabic ? 'تم تأكيد الاستلام.' : 'Prise en charge confirmée.';
@@ -209,7 +209,8 @@ class AppStrings {
 
   static String get statusLabel => isArabic ? 'الحالة' : 'Statut';
 
-  static String get orderIdLabel => isArabic ? 'الطلب' : 'Commande';
+  static String get orderIdLabel =>
+      isArabic ? 'رقم الطلب' : 'Référence commande';
 
   static String get assignmentLabel => isArabic ? 'التعيين' : 'Affectation';
 
@@ -339,7 +340,8 @@ class AppStrings {
   static String get offerDeliveryDistanceLabel =>
       isArabic ? 'المسافة إلى التسليم' : 'Distance livraison';
 
-  static String get offerOrderRefLabel => isArabic ? 'المرجع' : 'Référence';
+  static String get offerOrderRefLabel =>
+      isArabic ? 'رقم الطلب' : 'Référence commande';
 
   static String get openCurrentDelivery =>
       isArabic ? 'فتح الطلب الحالي' : 'Ouvrir la course en cours';
@@ -579,7 +581,8 @@ class AppStrings {
       _t('Retour aux commandes', 'العودة إلى الطلبات');
   static String get backToHome =>
       _t('Retour à l\'accueil', 'العودة إلى الرئيسية');
-  static String get deliveredOrderLabel => _t('N° de commande', 'رقم الطلب');
+  static String get deliveredOrderLabel =>
+      _t('Référence commande', 'رقم الطلب');
   static String get deliveryPrivacyNote => _t(
     'Les détails du client final et l’adresse de livraison sont révélés après la confirmation du retrait.',
     'تظهر تفاصيل العميل وعنوان التسليم بعد تأكيد الاستلام.',
@@ -632,6 +635,14 @@ class AppStrings {
   static String get deliveryMapYou => _t('Vous', 'أنت');
   static String get deliveryMapMerchant => _t('Marchand', 'التاجر');
   static String get deliveryMapCustomer => _t('Client', 'العميل');
+  static String get deliveryMapDropoff =>
+      _t('Point confirmé', 'النقطة المؤكدة');
+  static String get deliveryMapRecipientLive =>
+      _t('Position partagée', 'الموقع المشترك');
+  static String get deliveryRecipientUpdated =>
+      _t('Dernière MAJ', 'آخر تحديث');
+  static String get deliveryChangeDestination =>
+      _t('Changer la destination', 'تغيير الوجهة');
   static String get deliveryRouteUnavailable => _t(
         'Itinéraire routier indisponible.',
         'مسار الطريق غير متاح.',
@@ -642,7 +653,8 @@ class AppStrings {
     'Le commerçant prépare encore la commande. Restez disponible sur place.',
     'لا يزال التاجر يحضّر الطلب. ابقَ في المكان.',
   );
-  static String get deliveryOrderRefPrefix => _t('Réf.', 'مرجع');
+  static String get deliveryOrderRefPrefix =>
+      _t('Référence commande', 'رقم الطلب');
   static String get deliveryContactMerchant =>
       _t('Contacter le marchand', 'الاتصال بالتاجر');
   static String get deliveryContactCustomer =>
@@ -655,7 +667,7 @@ class AppStrings {
       _t('Retour à la course', 'العودة إلى الطلب');
   static String get profileSectionManage => _t('Gestion', 'الإدارة');
   static String get profileSectionPreferences => _t('Préférences', 'التفضيلات');
-  static String get historyRefLabel => _t('Réf', 'مرجع');
+  static String get historyRefLabel => _t('Référence commande', 'رقم الطلب');
   static String get earningsCodReconciliationTitle =>
       _t('Réconciliation de caisse', 'تسوية الصندوق');
   static String get earningsOperationalTotals =>
@@ -915,6 +927,12 @@ class AppStrings {
       _t('Accepter et partir', 'قبول والانطلاق');
   static String get confirmPickupStage =>
       _t('Confirmer le retrait', 'تأكيد الاستلام');
+  static String get arrivedAtPickupStage =>
+      _t('Je suis arrivé au commerce', 'وصلت إلى المتجر');
+  static String get pickupArrivedAskCode => _t(
+        'Arrivée confirmée. Demandez le code de retrait au commerçant.',
+        'تم تأكيد الوصول. اطلب رمز الاستلام من التاجر.',
+      );
   static String get confirmPickupStageBusy =>
       _t('Confirmation du retrait…', 'جاري تأكيد الاستلام…');
   static String get completeDeliveryStage =>
